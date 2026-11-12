@@ -140,11 +140,15 @@ void ProxyKeyboardDelegateImpl::DealKeyEvent(std::vector<std::shared_ptr<Callbac
         return;
     }
     bool consumeResult = false;
+    bool resultTaken = false;
     for (auto &item : eventCallbacks) {
         if (item != nullptr) {
-            consumeResult = std::get<taihe::callback<bool(KeyEvent_t const &)>>(item->callback)(
+            bool result = std::get<taihe::callback<bool(KeyEvent_t const &)>>(item->callback)(
                 CommonConvert::ToTaiheKeyEvent(keyEvent));
-            break;
+            if (!resultTaken) {
+                consumeResult = result;
+                resultTaken = true;
+            }
         }
     }
     if (!consumeResult) {
