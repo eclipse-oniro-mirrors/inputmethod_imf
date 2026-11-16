@@ -363,26 +363,18 @@ void KeyboardDelegateImpl::DealKeyEvent(const std::shared_ptr<MMI::KeyEvent> &ke
         eventCallbacks = eventCbMap_["keyEvent"];
         codeCallbacks = jsCbMap_[type];
     }
-    bool keyEventResultTaken = false;
     for (auto &cb : eventCallbacks) {
-        bool result = cb(CommonConvert::ToTaiheKeyEvent(keyEvent));
-        if (!keyEventResultTaken) {
-            isKeyEventConsumed = result;
-            keyEventResultTaken = true;
-        }
+        isKeyEventConsumed = cb(CommonConvert::ToTaiheKeyEvent(keyEvent));
+        break;
     }
-    bool keyCodeResultTaken = false;
     for (auto &cb : codeCallbacks) {
         auto &func = std::get<taihe::callback<bool(KeyEventType_t const&)>>(cb->callback);
         KeyEventType_t event {
             .keyCode = keyEvent->GetKeyCode(),
             .keyAction = keyEvent->GetKeyAction(),
         };
-        bool result = func(event);
-        if (!keyCodeResultTaken) {
-            isKeyCodeConsumed = result;
-            keyCodeResultTaken = true;
-        }
+        isKeyCodeConsumed = func(event);
+        break;
     }
     bool consumeResult = isKeyEventConsumed || isKeyCodeConsumed;
     if (!consumeResult) {

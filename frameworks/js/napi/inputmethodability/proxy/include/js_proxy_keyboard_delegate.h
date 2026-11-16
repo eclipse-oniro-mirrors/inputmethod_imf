@@ -16,6 +16,7 @@
 #ifndef FRAMEWORKS_JS_NAPI_INPUTMETHODABILITY_JS_PROXY_KEYBOARD_DELEGATE_H
 #define FRAMEWORKS_JS_NAPI_INPUTMETHODABILITY_JS_PROXY_KEYBOARD_DELEGATE_H
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -56,7 +57,8 @@ public:
 protected:
     static void DealKeyEvent(const std::shared_ptr<MMI::KeyEvent> &keyEvent,
         const std::shared_ptr<JSCallbackObject> &callback, uint64_t cbId,
-        const sptr<IRemoteObject> &channelObject, bool consumeOwner);
+        const sptr<IRemoteObject> &channelObject, std::shared_ptr<std::atomic<bool>> anyConsumed,
+        std::shared_ptr<std::atomic<uint32_t>> pending);
     static void DealCursorUpdate(int32_t positionX, int32_t positionY, int32_t height,
         const std::shared_ptr<JSCallbackObject> &callback);
     static void DealSelectionChange(int32_t oldBegin, int32_t oldEnd, int32_t newBegin, int32_t newEnd,
