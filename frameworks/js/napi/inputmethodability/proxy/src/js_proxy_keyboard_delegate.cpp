@@ -304,14 +304,13 @@ bool JsProxyKeyboardDelegate::OnDealKeyEvent(
             validCount++;
         }
     }
-    auto anyConsumed = std::make_shared<std::atomic<bool>>(false);
-    auto pending = std::make_shared<std::atomic<uint32_t>>(validCount);
+    auto state = std::make_shared<ConsumeState>(validCount);
     for (const auto &cb : keyEventCallbacks) {
         if (cb == nullptr || cb->jsHandler_ == nullptr) {
             continue;
         }
-        auto task = [cb, keyEvent, cbId, channelObject, anyConsumed, pending]() {
-            DealKeyEvent(keyEvent, cb, cbId, channelObject, anyConsumed, pending);
+        auto task = [cb, keyEvent, cbId, channelObject, state]() {
+            DealKeyEvent(keyEvent, cb, cbId, channelObject, state);
         };
         cb->jsHandler_->PostTask(task, "OnDealKeyEvent", 0, AppExecFwk::EventQueue::Priority::VIP);
     }
@@ -320,7 +319,7 @@ bool JsProxyKeyboardDelegate::OnDealKeyEvent(
 
 void JsProxyKeyboardDelegate::DealKeyEvent(const std::shared_ptr<MMI::KeyEvent> &keyEvent,
     const std::shared_ptr<JSCallbackObject> &callback, uint64_t cbId, const sptr<IRemoteObject> &channelObject,
-    std::shared_ptr<std::atomic<bool>> anyConsumed, std::shared_ptr<std::atomic<uint32_t>> pending)
+    std::shared_ptr<ConsumeState> state)
 {
     auto getKeyEventProperty = [keyEvent](napi_env env, napi_value *args, uint8_t argc) -> bool {
         if (argc == 0) {
@@ -337,10 +336,10 @@ void JsProxyKeyboardDelegate::DealKeyEvent(const std::shared_ptr<MMI::KeyEvent> 
     bool consumeResult = false;
     JsCallbackHandler::Traverse({ callback }, { 1, getKeyEventProperty }, consumeResult);
     if (consumeResult) {
-        anyConsumed->store(true);
+        state->anyConsumed.store(true);
     }
-    if (pending->fetch_sub(1) == 1) {
-        bool finalResult = anyConsumed->load();
+    if (state->pending.fetch_sub(1) == 1) {
+        bool finalResult = state->anyConsumed.load();
         if (!finalResult) {
             if (keyEvent != nullptr && keyEvent->GetKeyAction() == MMI::KeyEvent::KEY_ACTION_DOWN) {
                 IMSA_HILOGW("keyEvent is not consumed by ime");
