@@ -178,6 +178,10 @@ ohos_shared_library("inputmethod_service") {
   if (imf_cli_enable) {
     external_deps += [ "access_token:libprivacy_sdk" ]
     defines += [ "IMF_INJECT_TEXT_ENABLE" ]
+    sources += [
+      "src/background_client_manager.cpp",
+      "src/background_edit_handler.cpp",
+    ]
   }
   if (imf_compatibility_config_center_enable) {
     defines += [ "COMPATIBILITY_CONFIG_CENTER_ENABLE" ]
@@ -232,6 +236,8 @@ ohos_static_library("inputmethod_service_static") {
     "identity_checker/src/identity_checker_impl.cpp",
     "module/src/imf_module_manager.cpp",
     "src/client_group.cpp",
+    "src/background_client_manager.cpp",
+    "src/background_edit_handler.cpp",
     "src/exam_mode_manager.cpp",
     "src/freeze_manager.cpp",
     "src/full_ime_info_manager.cpp",
@@ -317,6 +323,10 @@ ohos_static_library("inputmethod_service_static") {
     defines += [ "SCENE_BOARD_ENABLE" ]
   } else {
     external_deps += [ "window_manager:libwm" ]
+  }
+  if (imf_cli_enable) {
+    external_deps += [ "access_token:libprivacy_sdk" ]
+    defines += [ "IMF_INJECT_TEXT_ENABLE" ]
   }
   if (imf_compatibility_config_center_enable) {
     defines += [ "COMPATIBILITY_CONFIG_CENTER_ENABLE" ]

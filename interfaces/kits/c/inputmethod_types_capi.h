@@ -317,6 +317,16 @@ typedef enum InputMethod_ErrorCode {
      */
     OH_INPUTMETHOD_INPUT_CAPABILITY_TYPE_NOT_SUPPORTED = 12800029,
     /**
+     * @error The error code when the window does not exist.
+     * @since 26.1.0
+     */
+    IME_ERR_WINDOW_NOT_EXIST = 12800030,
+    /**
+     * @error The error code when the window does not support this operation.
+     * @since 26.1.0
+     */
+    IME_ERR_WINDOW_NOT_SUPPORT_OPERATION = 12800031,
+    /**
      * @error The error code when another size was not register message handler.
      */
     IME_ERR_BASIC_MODE = 12800014,

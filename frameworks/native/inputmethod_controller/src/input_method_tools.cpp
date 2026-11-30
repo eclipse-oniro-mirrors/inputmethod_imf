@@ -200,6 +200,7 @@ InputClientInfoInner InputMethodTools::InputClientInfoToInner(const InputClientI
     inner.uiExtensionTokenId = inputClientInfo.uiExtensionTokenId;
     inner.type = inputClientInfo.type;
     inner.name = inputClientInfo.name;
+    inner.isTriggerAttachByImsa = inputClientInfo.isTriggerAttachByImsa;
     return inner;
 }
 
@@ -223,6 +224,7 @@ InputClientInfo InputMethodTools::InnerToInputClientInfo(const InputClientInfoIn
     inputClientInfo.uiExtensionTokenId = inner.uiExtensionTokenId;
     inputClientInfo.type = inner.type;
     inputClientInfo.name = inner.name;
+    inputClientInfo.isTriggerAttachByImsa = inner.isTriggerAttachByImsa;
     return inputClientInfo;
 }
 // LCOV_EXCL_START

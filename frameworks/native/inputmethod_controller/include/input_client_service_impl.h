@@ -50,6 +50,8 @@ public:
     ErrCode GetCurrentCursorInfo(CursorInfoInner &cursorInfo) override;
     ErrCode OnExecTextInteraction(const std::string &text) override;
     ErrCode StartPttSpaceKeyEventBlock() override;
+    ErrCode TriggerAttach() override;
+    ErrCode DetachBackground(bool isNotifyKeyboardStatus) override;
 };
 }  // namespace MiscServices
 }  // namespace OHOS

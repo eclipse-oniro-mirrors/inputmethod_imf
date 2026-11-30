@@ -400,6 +400,8 @@ function SetSimpleKeyboardEnabled(enable: bool): void;
 
 @gen_promise("injectText")
 function InjectTextSync(text: String): void;
+@gen_promise("injectTextWithWindowId")
+function InjectTextWithWindowIdSync(windowId: i32, text: String): void;
 
 @gen_async("switchCurrentInputMethodAndSubtype")
 @gen_promise("switchCurrentInputMethodAndSubtype")

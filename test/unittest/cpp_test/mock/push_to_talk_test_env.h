@@ -139,6 +139,16 @@ public:
         state.calls.emplace_back("block");
         return state.blockResult;
     }
+
+    ErrCode TriggerAttach() override
+    {
+        return ERR_OK;
+    }
+
+    ErrCode DetachBackground(bool isNotifyKeyboardStatus) override
+    {
+        return ERR_OK;
+    }
 };
 } // namespace MiscServices
 } // namespace OHOS

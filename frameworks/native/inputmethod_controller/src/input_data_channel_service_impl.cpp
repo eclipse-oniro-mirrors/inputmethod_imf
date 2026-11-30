@@ -161,6 +161,7 @@ ErrCode InputDataChannelServiceImpl::SendKeyboardStatus(int32_t status)
     auto instance = InputMethodController::GetInstance();
     if (instance != nullptr) {
         instance->SendKeyboardStatus(static_cast<KeyboardStatus>(status));
+        instance->NotifyAttachReady();
     } else {
         IMSA_HILOGE("failed to get InputMethodController instance!");
     }

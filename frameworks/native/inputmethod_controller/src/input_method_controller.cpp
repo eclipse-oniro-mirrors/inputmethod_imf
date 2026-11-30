@@ -505,7 +505,7 @@ void InputMethodController::PrepareAttach(sptr<OnTextChangedListener> listener, 
     const TextConfig &textConfig, ClientType type)
 {
     auto lastListener = GetTextListener();
-    clientInfo_.isNotifyInputStart = lastListener != listener;
+    clientInfo_.isNotifyInputStart = lastListener != listener || attachOptions.isTriggerByImsa;
     if (clientInfo_.isNotifyInputStart) {
         sessionId_++;
     }
@@ -542,6 +542,10 @@ int32_t InputMethodController::AttachExec(sptr<OnTextChangedListener> listener, 
     PrepareAttach(listener, attachOptions, textConfig, type);
     std::vector<sptr<IRemoteObject>> agents;
     std::vector<BindImeInfo> imeInfos;
+    {
+        std::lock_guard<std::recursive_mutex> lock(clientInfoLock_);
+        clientInfo_.isTriggerAttachByImsa = attachOptions.isTriggerByImsa;
+    }
     int32_t ret = StartInput(clientInfo_, agents, imeInfos);
     if (ret != ErrorCode::NO_ERROR) {
         auto evenInfo = HiSysOriginalInfo::Builder()
@@ -974,6 +978,7 @@ int32_t InputMethodController::ShowInput(sptr<IInputClient> &client, ClientType 
         IMSA_HILOGE("proxy is nullptr!");
         return ErrorCode::ERROR_SERVICE_START_FAILED;
     }
+    GetAgentWithTriggerAttach();
     uint32_t windowId = ImfCommonConst::INVALID_WINDOW_ID;
     bool isStylusActivation = false;
     {
@@ -1389,7 +1394,7 @@ int32_t InputMethodController::DispatchKeyEventInner(
         IMSA_HILOGE("keyEvent is nullptr!");
         return ErrorCode::ERROR_EX_NULL_POINTER;
     }
-    auto agent = GetAgent();
+    auto agent = GetAgentWithTriggerAttach();
     if (agent == nullptr) {
         IMSA_HILOGE("agent is nullptr!");
         return ErrorCode::ERROR_IME_NOT_STARTED;
@@ -1472,6 +1477,84 @@ bool InputMethodController::StartPttSpaceKeyEventBlock()
     IMSA_HILOGI("PTT: client space key block started, editable=%{public}d, bound=%{public}d.",
         isEditable_.load(), isBound_.load());
     return true;
+}
+
+void InputMethodController::TriggerAttach()
+{
+    IMSA_HILOGI("trigger attach.");
+    TextConfig tempConfig{};
+    {
+        std::lock_guard<std::mutex> lock(textConfigLock_);
+        tempConfig = textConfig_;
+        tempConfig.range.start = selectNewBegin_;
+        tempConfig.range.end = selectNewEnd_;
+    }
+    {
+        std::lock_guard<std::mutex> lock(cursorInfoMutex_);
+        tempConfig.cursorInfo = cursorInfo_;
+    }
+    auto listener = GetTextListener();
+    bool isShowKeyboard = false;
+    AttachOptions attachOptions;
+    ClientType type = ClientType::INNER_KIT;
+    {
+        std::lock_guard<std::recursive_mutex> lock(clientInfoLock_);
+        isShowKeyboard = clientInfo_.isShowKeyboard;
+        type = clientInfo_.type;
+        attachOptions.isShowKeyboard = clientInfo_.isShowKeyboard;
+        attachOptions.requestKeyboardReason = clientInfo_.config.requestKeyboardReason;
+    }
+    attachOptions.isTriggerByImsa = true;
+    auto ret = Attach(listener, attachOptions, tempConfig, type);
+    if (ret == ErrorCode::NO_ERROR) {
+        WaitForAttachReady();
+    }
+}
+
+void InputMethodController::DetachBackground(bool isNotifyKeyboardStatus)
+{
+    IMSA_HILOGI("detach background, isNotifyKeyboardStatus: %{public}d", isNotifyKeyboardStatus);
+    ResetPttSpaceKeyEventState();
+    isBound_.store(false);
+    isEditable_.store(false);
+    if (isNotifyKeyboardStatus) {
+        SendKeyboardStatus(KeyboardStatus::NONE);
+    }
+}
+
+void InputMethodController::WaitForAttachReady()
+{
+    std::unique_lock<std::mutex> lock(attachMutex_);
+    attachCv_.wait_for(lock, std::chrono::milliseconds(ATTACH_TIMEOUT_MS),
+        [this] { return attachReady_.load(); });
+    attachReady_.store(false);
+    IMSA_HILOGI("wait for attach ready finished.");
+}
+
+void InputMethodController::NotifyAttachReady()
+{
+    attachReady_.store(true);
+    attachCv_.notify_one();
+}
+
+std::shared_ptr<IInputMethodAgent> InputMethodController::GetAgentWithTriggerAttach()
+{
+    auto agent = GetAgent();
+#ifdef IMF_INJECT_TEXT_ENABLE
+    if (agent == nullptr) {
+        auto proxy = GetSystemAbilityProxy();
+        if (proxy == nullptr) {
+            return nullptr;
+        }
+        bool needTriggerAttach = false;
+        proxy->IsTriggerAttach(needTriggerAttach);
+        if (needTriggerAttach) {
+            TriggerAttach();
+        }
+        agent = GetAgent();
+    }
+#endif
+    return agent;
 }
 
 void InputMethodController::ResetPttSpaceKeyEventState()
@@ -1824,6 +1907,11 @@ void InputMethodController::OnInputReady(sptr<IRemoteObject> agentObject, const 
 void InputMethodController::SetInputReady(
     const std::vector<sptr<IRemoteObject>> &agentObjects, const std::vector<BindImeInfo> &imeInfos)
 {
+    if (agentObjects.empty()) {
+        BindImeInfo imeInfo;
+        OnInputReady(nullptr, imeInfo);
+        return;
+    }
     if (agentObjects.size() != imeInfos.size()) {
         IMSA_HILOGE("[ImeMirrorTag]agentObjects.size() != imeInfos.size()!");
         return;
@@ -3375,6 +3463,22 @@ int32_t InputMethodController::ExecTextInteraction(const std::string &text)
         return ErrorCode::ERROR_SERVICE_START_FAILED;
     }
     return proxy->ExecTextInteraction(text);
+#else
+    IMSA_HILOGE("inject text is not supported in current product config.");
+    return ErrorCode::ERROR_DEVICE_UNSUPPORTED;
+#endif
+}
+
+int32_t InputMethodController::InjectText(uint32_t windowId, const std::string &text)
+{
+#ifdef IMF_INJECT_TEXT_ENABLE
+    IMSA_HILOGD("IMC start.");
+    auto proxy = GetSystemAbilityProxy();
+    if (proxy == nullptr) {
+        IMSA_HILOGE("proxy is nullptr!");
+        return ErrorCode::ERROR_SERVICE_START_FAILED;
+    }
+    return proxy->InjectText(windowId, text);
 #else
     IMSA_HILOGE("inject text is not supported in current product config.");
     return ErrorCode::ERROR_DEVICE_UNSUPPORTED;
