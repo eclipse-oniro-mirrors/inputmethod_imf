@@ -384,7 +384,14 @@ int32_t InputDataChannelServiceImpl::ResponseDataChannel(
     auto agent = std::make_shared<InputMethodAgentProxy>(agentObject);
     ResponseDataInner inner;
     inner.rspData = data;
-    return agent->ResponseDataChannel(msgId, code, inner);
+    auto ret = agent->ResponseDataChannel(msgId, code, inner);
+    if (ret != ErrorCode::NO_ERROR) {
+        auto firstRet = ret;
+        inner.rspData = std::monostate{};
+        ret = agent->ResponseDataChannel(msgId, ErrorCode::ERROR_IMA_DATA_CHANNEL_ABNORMAL, inner);
+        IMSA_HILOGE("ipc abnormal, first/supplement ret:%{public}d/%{public}d!", firstRet, ret);
+    }
+    return ret;
 }
 // LCOV_EXCL_STOP
 } // namespace MiscServices
