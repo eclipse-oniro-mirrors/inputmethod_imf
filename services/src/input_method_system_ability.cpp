@@ -55,6 +55,8 @@
 #ifdef IMF_ON_DEMAND_START_STOP_SA_ENABLE
 #include "on_demand_start_stop_sa.h"
 #endif
+#include "exam_mode_manager.h"
+#include "ime_info_inquirer.h"
 #include "ime_state_manager_factory.h"
 #include "imf_hook_manager.h"
 #include "imf_module_manager.h"
@@ -68,8 +70,7 @@
 #include "privacy_kit.h"
 #endif
 #include "res_sched_adapter.h"
-#include "ime_info_inquirer.h"
-#include "exam_mode_manager.h"
+#include "window_adapter.h"
 #ifdef IME_USAGE_ENABLE
 #include "fold_status_adapter.h"
 #endif
@@ -93,7 +94,7 @@ constexpr uint32_t MAX_RETRIES = 3;
 constexpr uint32_t INTERVALMS_RETRY = 2000; // 2s
 REGISTER_SYSTEM_ABILITY_BY_ID(InputMethodSystemAbility, INPUT_METHOD_SYSTEM_ABILITY_ID, true);
 constexpr std::int32_t INIT_INTERVAL = 10000L;
-constexpr std::int32_t WMS_RETRY_INTERVAL = 60000;  // 1min
+constexpr std::int32_t WMS_RETRY_INTERVAL = 60000; // 1min
 constexpr const char *UNDEFINED = "undefined";
 static const char *PERMISSION_CONNECT_IME_ABILITY = "ohos.permission.CONNECT_IME_ABILITY";
 static const char *PERMISSION_CONTROL_DEVICE = "ohos.permission.CONTROL_DEVICE";
@@ -109,7 +110,7 @@ constexpr const char *IME_MIRROR_CAP_NAME = "ime_mirror";
 constexpr uint64_t IMF_HILOG_DOMAIN = 0xD001C10;
 #ifdef IMF_ON_DEMAND_START_STOP_SA_ENABLE
 constexpr const char *UNLOAD_SA_TASK = "unloadInputMethodSaTask";
-constexpr int64_t DELAY_UNLOAD_SA_TIME = 20000; // 20s
+constexpr int64_t DELAY_UNLOAD_SA_TIME = 20000;    // 20s
 constexpr int32_t REFUSE_UNLOAD_DELAY_TIME = 1000; // 1s
 #endif
 const constexpr char *IMMERSIVE_EFFECT_CAP_NAME = "immersive_effect";
@@ -231,15 +232,15 @@ int32_t InputMethodSystemAbility::OnRemoteRequest(
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
                 .count());
     }
-    auto id = XCollie::GetInstance().SetTimer("IMSA_API[" + std::to_string(code) + "]", FATAL_TIMEOUT, nullptr,
-    nullptr, XCOLLIE_FLAG_DEFAULT);
+    auto id = XCollie::GetInstance().SetTimer(
+        "IMSA_API[" + std::to_string(code) + "]", FATAL_TIMEOUT, nullptr, nullptr, XCOLLIE_FLAG_DEFAULT);
     int64_t startPoint = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
     auto ret = InputMethodSystemAbilityStub::OnRemoteRequest(code, data, reply, option);
     int64_t costTime = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count() - startPoint;
     // log warning when timeout 5s
     if (costTime > WARNING_TIMEOUT) {
-    IMSA_HILOGW("code: %{public}d, pid: %{public}d, uid: %{public}d, cost: %{public}" PRId64 "", code,
-        IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(), costTime);
+        IMSA_HILOGW("code: %{public}d, pid: %{public}d, uid: %{public}d, cost: %{public}" PRId64 "", code,
+            IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(), costTime);
     }
     XCollie::GetInstance().CancelTimer(id);
 #ifdef IMF_ON_DEMAND_START_STOP_SA_ENABLE
@@ -266,7 +267,9 @@ void InputMethodSystemAbility::OnStart()
     int32_t ret = Init();
     if (ret != ErrorCode::NO_ERROR) {
         InputMethodSysEvent::GetInstance().ServiceFaultReporter("imf", ret, ImfCommonConst::DEFAULT_USER_ID);
-        auto callback = [=]() { Init(); };
+        auto callback = [=]() {
+            Init();
+        };
         if (serviceHandler_ == nullptr) {
             IMSA_HILOGE("serviceHandler_ is nullptr!");
         } else {
@@ -277,7 +280,9 @@ void InputMethodSystemAbility::OnStart()
     HiviewDFX::XCollie::GetInstance().CancelTimer(id);
     InitHiTrace();
     InputMethodSyncTrace tracer("InputMethodController Attach trace.");
-    InputmethodDump::GetInstance().AddDumpAllMethod([this](int fd) { this->DumpAllMethod(fd); });
+    InputmethodDump::GetInstance().AddDumpAllMethod([this](int fd) {
+        this->DumpAllMethod(fd);
+    });
     IMSA_HILOGI("start imsa service success.");
 }
 
@@ -551,7 +556,9 @@ void InputMethodSystemAbility::Initialize()
 {
     IMSA_HILOGI("InputMethodSystemAbility::Initialize.");
     // init work thread to handle the messages
-    workThreadHandler = std::thread([this] { this->WorkThread(); });
+    workThreadHandler = std::thread([this] {
+        this->WorkThread();
+    });
     identityChecker_ = std::make_shared<IdentityCheckerImpl>();
     UserSessionManager::GetInstance().SetEventHandler(serviceHandler_);
 #ifdef IMF_INJECT_TEXT_ENABLE
@@ -686,7 +693,9 @@ void InputMethodSystemAbility::SubscribeCommonEvent()
     }
 
     IMSA_HILOGE("failed, try again 10s later!");
-    auto callback = [this]() { SubscribeCommonEvent(); };
+    auto callback = [this]() {
+        SubscribeCommonEvent();
+    };
     serviceHandler_->PostTask(callback, INIT_INTERVAL);
 }
 // LCOV_EXCL_START
@@ -897,8 +906,8 @@ void InputMethodSystemAbility::PostPttDialogTask(int32_t userId)
         }
     };
     serviceHandler_->RemoveTask(std::string(PTT_DIALOG_TASK));
-    auto isPosted = serviceHandler_->PostTask(
-        task, std::string(PTT_DIALOG_TASK), 0, AppExecFwk::EventQueue::Priority::IMMEDIATE);
+    auto isPosted =
+        serviceHandler_->PostTask(task, std::string(PTT_DIALOG_TASK), 0, AppExecFwk::EventQueue::Priority::IMMEDIATE);
     if (!isPosted) {
         IMSA_HILOGE("post push-to-talk dialog task failed.");
     }
@@ -917,8 +926,7 @@ std::pair<bool, FocusedInfo> InputMethodSystemAbility::IsFocusedOrBroker(int64_t
 int32_t InputMethodSystemAbility::EnsureImeAvailable(int32_t userId, InputClientInfo &inputClientInfo)
 {
     IMSA_HILOGI("SecurityImeFlag: %{public}d, IsSameTextInput: %{public}d, IsStarted: %{public}d.",
-        inputClientInfo.config.inputAttribute.IsSecurityImeFlag(),
-        !inputClientInfo.isNotifyInputStart,
+        inputClientInfo.config.inputAttribute.IsSecurityImeFlag(), !inputClientInfo.isNotifyInputStart,
         InputTypeManager::GetInstance().IsStarted());
     if (inputClientInfo.config.inputAttribute.IsSecurityImeFlag()) {
         return StartSecurityIme(userId, inputClientInfo);
@@ -987,8 +995,8 @@ int32_t InputMethodSystemAbility::ShowInputInner(
     if (isStylusActivation) {
         auto pid = IPCSkeleton::GetCallingPid();
         auto [clientGroup, clientInfo] = session->GetClientBySelfPidOrHostPid(pid);
-        IMSA_HILOGD("StylusActivation, ShowInputInner isStylusAction=true, clientInfo:%{public}d.",
-            clientInfo != nullptr);
+        IMSA_HILOGD(
+            "StylusActivation, ShowInputInner isStylusAction=true, clientInfo:%{public}d.", clientInfo != nullptr);
         if (clientInfo != nullptr && !IsOneTimeCodeInput(*clientInfo)) {
             IMSA_HILOGI("StylusActivation, ShowInputInner start stylus ime.");
             auto ret = StartStylusIme(userId, *clientInfo);
@@ -2529,7 +2537,7 @@ int32_t InputMethodSystemAbility::HandleUpdateLargeMemoryState(const Message *ms
     int32_t memoryState = 0;
     if (!ITypesUtil::Unmarshal(*data, uid, memoryState) ||
         (memoryState != LargeMemoryState::LARGE_MEMORY_NEED &&
-        memoryState != LargeMemoryState::LARGE_MEMORY_NOT_NEED)) {
+            memoryState != LargeMemoryState::LARGE_MEMORY_NOT_NEED)) {
         IMSA_HILOGE("Failed to read message parcel or invaild param %{public}d!", memoryState);
         return ErrorCode::ERROR_BAD_PARAMETERS;
     }
@@ -2862,7 +2870,11 @@ bool InputMethodSystemAbility::InitHaMonitor()
         IMSA_HILOGE("commonEventMgr is nullptr.");
         return false;
     }
-    return commonEventMgr->SubscribeHaService([]() { ImfHookMgr::GetInstance().OnHaServiceStart(); }, info.id);
+    return commonEventMgr->SubscribeHaService(
+        []() {
+            ImfHookMgr::GetInstance().OnHaServiceStart();
+        },
+        info.id);
 }
 
 // LCOV_EXCL_STOP
@@ -2890,8 +2902,9 @@ int32_t InputMethodSystemAbility::InitAccountMonitor()
         IMSA_HILOGE("imCommonEventManager is nullptr!");
         return ErrorCode::ERROR_NULL_POINTER;
     }
-    return imCommonEventManager->SubscribeAccountManagerService(
-        [this]() { SendMessageToWorkThread(MessageID::MSG_ID_OS_ACCOUNT_STARTED); });
+    return imCommonEventManager->SubscribeAccountManagerService([this]() {
+        SendMessageToWorkThread(MessageID::MSG_ID_OS_ACCOUNT_STARTED);
+    });
 }
 // LCOV_EXCL_STOP
 int32_t InputMethodSystemAbility::InitKeyEventMonitor()
@@ -2903,7 +2916,9 @@ int32_t InputMethodSystemAbility::InitKeyEventMonitor()
         pushToTalkManager_->SetKeyEventMonitorReady(false);
 
         for (int32_t attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-            auto switchTrigger = [this](uint32_t keyCode) { return SwitchByCombinationKey(keyCode);};
+            auto switchTrigger = [this](uint32_t keyCode) {
+                return SwitchByCombinationKey(keyCode);
+            };
             auto pttKeyHandler = [this](const KeyboardEventInfo &keyEvent) {
                 pushToTalkManager_->HandleKeyEvent(keyEvent);
             };
@@ -2944,13 +2959,12 @@ void InputMethodSystemAbility::InitImeUsageReporter()
     // Initialize FoldStatusAdapter BEFORE ImeUsageReporter so that
     // ImeUsageEventCacher::Init can read the real fold/vh state instead of 0/0.
     FoldStatusAdapter::GetInstance().Init();
-    FoldStatusAdapter::GetInstance().SetScreenStatusChangedCallback(
-        [this](int32_t preStatus, int32_t newStatus) {
-            if (imeUsageReporter_ != nullptr) {
-                imeUsageReporter_->OnScreenStatusChanged(preStatus, newStatus);
-            }
-        });
- 
+    FoldStatusAdapter::GetInstance().SetScreenStatusChangedCallback([this](int32_t preStatus, int32_t newStatus) {
+        if (imeUsageReporter_ != nullptr) {
+            imeUsageReporter_->OnScreenStatusChanged(preStatus, newStatus);
+        }
+    });
+
     imeUsageReporter_ = std::make_unique<ImeUsageReporter>();
     if (imeUsageReporter_ == nullptr) {
         IMSA_HILOGE("Failed to create ImeUsageReporter");
@@ -2969,7 +2983,7 @@ void InputMethodSystemAbility::InitImeUsageReporter()
     }
     IMSA_HILOGI("ImeUsageReporter initialized");
 }
- 
+
 void InputMethodSystemAbility::SetupImeUsageCallbacks(int32_t userId)
 {
     auto session = UserSessionManager::GetInstance().GetUserSession(userId);
@@ -3000,8 +3014,9 @@ bool InputMethodSystemAbility::InitWmsMonitor()
         IMSA_HILOGE("imCommonEventManager is nullptr!");
         return false;
     }
-    return imCommonEventManager->SubscribeWindowManagerService(
-        [this]() { SendMessageToWorkThread(MessageID::MSG_ID_WMS_STARTED); });
+    return imCommonEventManager->SubscribeWindowManagerService([this]() {
+        SendMessageToWorkThread(MessageID::MSG_ID_WMS_STARTED);
+    });
 }
 // LCOV_EXCL_START
 bool InputMethodSystemAbility::InitMemMgrMonitor()
@@ -3011,7 +3026,9 @@ bool InputMethodSystemAbility::InitMemMgrMonitor()
         IMSA_HILOGE("imCommonEventManager is nullptr!");
         return false;
     }
-    return imCommonEventManager->SubscribeMemMgrService([this]() { HandleMemStarted(); });
+    return imCommonEventManager->SubscribeMemMgrService([this]() {
+        HandleMemStarted();
+    });
 }
 
 void InputMethodSystemAbility::HandlePasteboardStarted()
@@ -3150,8 +3167,10 @@ bool InputMethodSystemAbility::InitDisplayGroupMonitor(int32_t userId)
 
 void InputMethodSystemAbility::RegisterSecurityModeObserver()
 {
-    int32_t ret = SettingsDataUtils::GetInstance().CreateAndRegisterObserver(SETTING_URI_PROXY,
-        SettingsDataUtils::SECURITY_MODE, [this]() { DataShareCallback(SettingsDataUtils::SECURITY_MODE); });
+    int32_t ret = SettingsDataUtils::GetInstance().CreateAndRegisterObserver(
+        SETTING_URI_PROXY, SettingsDataUtils::SECURITY_MODE, [this]() {
+            DataShareCallback(SettingsDataUtils::SECURITY_MODE);
+        });
     IMSA_HILOGI("register security mode observer, ret: %{public}d", ret);
 }
 
@@ -3230,16 +3249,16 @@ int32_t InputMethodSystemAbility::CheckEnableAndSwitchPermission()
         IMSA_HILOGE("not native sa or system app!");
         return ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION;
     }
-    if (!identityChecker_->HasPermission(IPCSkeleton::GetCallingTokenID(),
-        std::string(PERMISSION_CONNECT_IME_ABILITY))) {
+    if (!identityChecker_->HasPermission(
+        IPCSkeleton::GetCallingTokenID(), std::string(PERMISSION_CONNECT_IME_ABILITY))) {
         IMSA_HILOGE("have not PERMISSION_CONNECT_IME_ABILITY!");
         return ErrorCode::ERROR_STATUS_PERMISSION_DENIED;
     }
     return ErrorCode::NO_ERROR;
 }
 
-int32_t InputMethodSystemAbility::CheckSwitchPermission(int32_t userId, const SwitchInfo &switchInfo,
-    SwitchTrigger trigger)
+int32_t InputMethodSystemAbility::CheckSwitchPermission(
+    int32_t userId, const SwitchInfo &switchInfo, SwitchTrigger trigger)
 {
     IMSA_HILOGD("trigger: %{public}d.", static_cast<int32_t>(trigger));
     auto tokenId = IPCSkeleton::GetCallingTokenID();
@@ -3638,6 +3657,10 @@ int32_t InputMethodSystemAbility::StartInputType(int32_t userId, InputType type,
         IMSA_HILOGW("not find input type: %{public}d.", type);
         // add for not adapter for SECURITY_INPUT
         if (type == InputType::SECURITY_INPUT || type == InputType::STYLUS_INPUT) {
+            if (isCheckPermission && !IsStartInputTypePermitted(userId)) {
+                IMSA_HILOGE("not permitted to start user specified ime!");
+                return ErrorCode::ERROR_STATUS_PERMISSION_DENIED;
+            }
             return session->StartUserSpecifiedIme();
         }
         return ret;
@@ -3653,15 +3676,14 @@ int32_t InputMethodSystemAbility::StartInputType(int32_t userId, InputType type,
     IMSA_HILOGI("start input type: %{public}d, isPersistence: %{public}d.", type, isPersistence);
     if (isPttType) {
         ret = OnStartInputType(userId, switchInfo, false, isPersistence);
-        IMSA_HILOGI("PTT: start input type finished, userId=%{public}d, type=%{public}d, ret=%{public}d.",
-            userId, static_cast<int32_t>(type), ret);
+        IMSA_HILOGI("PTT: start input type finished, userId=%{public}d, type=%{public}d, ret=%{public}d.", userId,
+            static_cast<int32_t>(type), ret);
         return ret;
     }
     if (!isCheckPermission) {
         return OnStartInputType(userId, switchInfo, false, isPersistence);
     }
-    return (type == InputType::SECURITY_INPUT || type == InputType::STYLUS_INPUT)
-        ? OnStartInputType(userId, switchInfo, false) : OnStartInputType(userId, switchInfo, true, isPersistence);
+    return OnStartInputType(userId, switchInfo, true, isPersistence);
 }
 
 void InputMethodSystemAbility::NeedHideWhenSwitchInputType(int32_t userId, InputType type, bool &needHide)
@@ -3879,16 +3901,16 @@ ErrCode InputMethodSystemAbility::ShowCurrentInput(uint64_t displayId, uint32_t 
     auto imeInfo = GetCurrentImeInfoForHiSysEvent(userId);
     auto ret = ShowCurrentInputInner(displayId, isStylusActivation);
     IMSA_HILOGD("HiSysEvent report start!");
-    auto evenInfo = HiSysOriginalInfo::Builder()
-                        .SetPeerName(name)
-                        .SetPeerPid(pid)
-                        .SetPeerUserId(userId)
-                        .SetClientType(static_cast<ClientType>(type))
-                        .SetImeName(imeInfo.second)
-                        .SetEventCode(
-        static_cast<int32_t>(IInputMethodSystemAbilityIpcCode::COMMAND_SHOW_CURRENT_INPUT))
-                        .SetErrCode(ret)
-                        .Build();
+    auto evenInfo =
+        HiSysOriginalInfo::Builder()
+            .SetPeerName(name)
+            .SetPeerPid(pid)
+            .SetPeerUserId(userId)
+            .SetClientType(static_cast<ClientType>(type))
+            .SetImeName(imeInfo.second)
+            .SetEventCode(static_cast<int32_t>(IInputMethodSystemAbilityIpcCode::COMMAND_SHOW_CURRENT_INPUT))
+            .SetErrCode(ret)
+            .Build();
     ImsaHiSysEventReporter::GetInstance().ReportEvent(ImfEventType::CLIENT_SHOW, *evenInfo);
     IMSA_HILOGD("HiSysEvent report end, errCode: %{public}d", ret);
     return ret;
@@ -4176,7 +4198,7 @@ int32_t InputMethodSystemAbility::StartSecurityIme(int32_t &userId, InputClientI
         IMSA_HILOGD("SecurityImeFlag, input type is not started, start.");
         // if need to switch ime, no need to hide panel first.
         NeedHideWhenSwitchInputType(userId, type, inputClientInfo.needHide);
-        return StartInputType(userId, type);
+        return StartInputType(userId, type, true, false);
     }
     if (!inputClientInfo.isNotifyInputStart) {
         IMSA_HILOGD("SecurityImeFlag, same textField, input type is started, not deal.");
@@ -4185,7 +4207,7 @@ int32_t InputMethodSystemAbility::StartSecurityIme(int32_t &userId, InputClientI
     if (!InputTypeManager::GetInstance().IsInputTypeImeStarted(type)) {
         IMSA_HILOGD("SecurityImeFlag, new textField, input type is started, but it is not target, switch.");
         NeedHideWhenSwitchInputType(userId, type, inputClientInfo.needHide);
-        return StartInputType(userId, type);
+        return StartInputType(userId, type, true, false);
     }
     return ErrorCode::NO_ERROR;
 }
@@ -4198,7 +4220,7 @@ int32_t InputMethodSystemAbility::StartStylusIme(int32_t userId, InputClientInfo
         IMSA_HILOGD("StylusActivation, input type is not started, start.");
         // if need to switch ime, no need to hide panel first.
         NeedHideWhenSwitchInputType(userId, type, inputClientInfo.needHide);
-        return StartInputType(userId, type);
+        return StartInputType(userId, type, true, false);
     }
     if (!inputClientInfo.isNotifyInputStart &&
         InputTypeManager::GetInstance().GetCurrentInputType() == type) {
@@ -4208,7 +4230,7 @@ int32_t InputMethodSystemAbility::StartStylusIme(int32_t userId, InputClientInfo
     if (!InputTypeManager::GetInstance().IsInputTypeImeStarted(type)) {
         IMSA_HILOGD("StylusActivation, diff textField, input type is started, but it is not target, switch.");
         NeedHideWhenSwitchInputType(userId, type, inputClientInfo.needHide);
-        return StartInputType(userId, type);
+        return StartInputType(userId, type, true, false);
     }
     return ErrorCode::NO_ERROR;
 }
@@ -4216,7 +4238,7 @@ int32_t InputMethodSystemAbility::StartStylusIme(int32_t userId, InputClientInfo
 bool InputMethodSystemAbility::IsOneTimeCodeInput(const InputClientInfo &inputClientInfo)
 {
     bool isOneTimeCode = inputClientInfo.config.inputAttribute.IsOneTimeCodeFlag() ||
-                        inputClientInfo.config.inputAttribute.IsSecurityImeFlag();
+        inputClientInfo.config.inputAttribute.IsSecurityImeFlag();
     if (isOneTimeCode) {
         IMSA_HILOGI("StylusActivation, is one time code or security input, not start stylus ime.");
     }

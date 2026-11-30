@@ -31,8 +31,8 @@ using namespace Rosen;
 using namespace Security::AccessToken;
 using namespace OHOS::AAFwk;
 
-std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocused(int64_t callingPid, uint32_t callingTokenId,
-    int32_t userId, uint32_t windowId, const sptr<IRemoteObject> &abilityToken)
+std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocused(int64_t callingPid, uint32_t callingTokenId, int32_t userId,
+    uint32_t windowId, const sptr<IRemoteObject> &abilityToken)
 {
 #ifdef SCENE_BOARD_ENABLE
     std::vector<FocusChangeInfo> focusWindowInfos;
@@ -69,7 +69,7 @@ bool IdentityCheckerImpl::IsFocusedUIExtension(uint32_t callingTokenId, int32_t 
 std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocusedUIAbility(
     int64_t callingPid, uint32_t windowId, const std::vector<FocusChangeInfo> &focusWindowInfos, int32_t userId)
 {
-    std::pair<bool, FocusedInfo> retInfo{ false, {} };
+    std::pair<bool, FocusedInfo> retInfo { false, {} };
     if (windowId != ImfCommonConst::INVALID_WINDOW_ID) {
         auto displayId = WindowAdapter::GetDisplayIdByWindowId(windowId, userId);
         retInfo = IsFocusedUIAbility(callingPid, displayId, focusWindowInfos, userId);
@@ -80,8 +80,8 @@ std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocusedUIAbility(
     return IsFocusedUIAbility(callingPid, focusWindowInfos);
 }
 
-std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocusedUIAbility(int64_t callingPid, uint64_t displayId,
-    const std::vector<FocusChangeInfo> &focusWindowInfos, int32_t userId)
+std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocusedUIAbility(
+    int64_t callingPid, uint64_t displayId, const std::vector<FocusChangeInfo> &focusWindowInfos, int32_t userId)
 {
     uint64_t displayGroupId = ImfCommonConst::DEFAULT_DISPLAY_GROUP_ID;
     int32_t ret = WindowAdapter::GetInstance().GetDisplayGroupIdWithRetry(displayId, userId, displayGroupId);
@@ -144,8 +144,10 @@ std::pair<bool, FocusedInfo> IdentityCheckerImpl::GenerateFocusCheckRet(
 std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocusedUIAbility(
     int64_t callingPid, const std::vector<FocusChangeInfo> &focusWindowInfos)
 {
-    auto iter = std::find_if(focusWindowInfos.begin(), focusWindowInfos.end(),
-        [callingPid](const auto focusWindowInfo) { return focusWindowInfo.pid_ == callingPid; });
+    auto iter =
+        std::find_if(focusWindowInfos.begin(), focusWindowInfos.end(), [callingPid](const auto focusWindowInfo) {
+            return focusWindowInfo.pid_ == callingPid;
+        });
     if (iter == focusWindowInfos.end()) {
         return { false, {} };
     }
@@ -204,7 +206,17 @@ bool IdentityCheckerImpl::IsBrokerInner(AccessTokenID tokenId)
     }
     NativeTokenInfo nativeTokenInfoRes;
     AccessTokenKit::GetNativeTokenInfo(tokenId, nativeTokenInfoRes);
-    return nativeTokenInfoRes.processName == "broker";
+    if (nativeTokenInfoRes.processName != "broker") {
+        return false;
+    }
+    // Verify the caller's uid is the broker process uid to prevent token forgery by other processes.
+    constexpr int32_t brokerUid = 5557;
+    auto callingUid = IPCSkeleton::GetCallingUid();
+    if (callingUid != brokerUid) {
+        IMSA_HILOGE("broker token used by non-broker uid: %{public}d", callingUid);
+        return false;
+    }
+    return true;
 }
 
 bool IdentityCheckerImpl::IsNativeSa(AccessTokenID tokenId)
@@ -244,7 +256,7 @@ std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocusedUIExtension(uint32_t 
         }
     }
 
-    std::pair<bool, FocusedInfo> retInfo{ false, {} };
+    std::pair<bool, FocusedInfo> retInfo { false, {} };
     constexpr size_t MAX_FOCUS_UI_EXTENSION_CHECK_LOOP = 3;
     auto focusSize = focusWindowInfos.size();
     for (size_t i = 0; i < focusSize && i < MAX_FOCUS_UI_EXTENSION_CHECK_LOOP; i++) {
@@ -269,8 +281,8 @@ std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocusedUIExtension(
     }
     auto iter = std::find_if(
         focusWindowInfos.begin(), focusWindowInfos.end(), [displayGroupId, windowId](const auto focusWindowInfo) {
-            return focusWindowInfo.displayGroupId_ == displayGroupId
-                   && windowId == static_cast<uint32_t>(focusWindowInfo.windowId_);
+            return focusWindowInfo.displayGroupId_ == displayGroupId &&
+                windowId == static_cast<uint32_t>(focusWindowInfo.windowId_);
         });
     if (iter == focusWindowInfos.end()) {
         return { false, {} };
@@ -289,7 +301,7 @@ std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocusedUIExtension(
 std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocusedUIExtension(
     uint64_t displayId, uint32_t callingTokenId, const std::vector<FocusChangeInfo> &focusWindowInfos, int32_t userId)
 {
-    std::pair<bool, FocusedInfo> retInfo{ false, {} };
+    std::pair<bool, FocusedInfo> retInfo { false, {} };
     auto client = AbilityManagerClient::GetInstance();
     if (client == nullptr) {
         IMSA_HILOGE("AbilityManagerClient is nullptr!");
@@ -311,8 +323,10 @@ std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocusedUIExtension(
         IMSA_HILOGE("GetDisplayGroupIdWithRetry failed, ret: %{public}d", ret);
         return retInfo;
     }
-    auto iter = std::find_if(focusWindowInfos.begin(), focusWindowInfos.end(),
-        [displayGroupId](const auto &focusWindowInfo) { return focusWindowInfo.displayGroupId_ == displayGroupId; });
+    auto iter =
+        std::find_if(focusWindowInfos.begin(), focusWindowInfos.end(), [displayGroupId](const auto &focusWindowInfo) {
+            return focusWindowInfo.displayGroupId_ == displayGroupId;
+        });
     if (iter == focusWindowInfos.end()) {
         return retInfo;
     }
@@ -376,7 +390,7 @@ bool IdentityCheckerImpl::IsUIExtension(int64_t pid)
 std::pair<bool, FocusedInfo> IdentityCheckerImpl::IsFocusedScbNotEnable(int64_t callingPid, uint32_t callingTokenId,
     uint32_t windowId, const sptr<IRemoteObject> &abilityToken, int32_t userId)
 {
-    std::pair<bool, FocusedInfo> retInfo{ false, {} };
+    std::pair<bool, FocusedInfo> retInfo { false, {} };
     retInfo.second.windowId = windowId;
     uint64_t displayId;
     if (abilityToken != nullptr) {
