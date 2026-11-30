@@ -102,6 +102,25 @@ sptr<IInputMethodSystemAbility> InputMethodAbility::GetImsaProxy()
     return abilityManager_;
 }
 
+bool InputMethodAbility::IsCalledByBoundClient(int32_t callingPid) const
+{
+    // The agent stub is designed to be called by the currently bound client's
+    // InputMethodController (running in the app process). Verify that the caller's
+    // pid matches the pid of the client that was bound via StartInput.
+    // This prevents a stale agent handle holder from calling agent methods after
+    // the IME has rebound to a different client.
+    auto boundPid = boundClientPid_.load();
+    if (boundPid < 0) {
+        IMSA_HILOGE("no client bound, reject. callingPid=%{public}d", callingPid);
+        return false;
+    }
+    if (callingPid != boundPid) {
+        IMSA_HILOGE("caller pid mismatch, reject. callingPid=%{public}d, boundPid=%{public}d", callingPid, boundPid);
+        return false;
+    }
+    return true;
+}
+
 int32_t InputMethodAbility::SetCoreAndAgent()
 {
     IMSA_HILOGD("InputMethodAbility, start.");
@@ -371,9 +390,9 @@ int32_t InputMethodAbility::StartInputInner(const InputClientInfo &clientInfo, b
             panel->HidePanel();
         }
     }
-    int32_t ret = isBindFromClient
-                      ? InvokeStartInputCallback(clientInfo.config, clientInfo.isNotifyInputStart)
-                      : InvokeStartInputCallbackWithInfoRestruct(clientInfo.config, clientInfo.isNotifyInputStart);
+    int32_t ret = isBindFromClient ?
+        InvokeStartInputCallback(clientInfo.config, clientInfo.isNotifyInputStart) :
+        InvokeStartInputCallbackWithInfoRestruct(clientInfo.config, clientInfo.isNotifyInputStart);
     if (ret != ErrorCode::NO_ERROR) {
         IMSA_HILOGE("failed to invoke callback, ret: %{public}d!", ret);
         return ret;
@@ -458,8 +477,7 @@ void InputMethodAbility::ClearDataChannel(const sptr<IRemoteObject> &channel)
     }
 }
 
-int32_t InputMethodAbility::StopInput(
-    sptr<IRemoteObject> channelObject, uint32_t sessionId, int32_t clientSessionId)
+int32_t InputMethodAbility::StopInput(sptr<IRemoteObject> channelObject, uint32_t sessionId, int32_t clientSessionId)
 {
     std::lock_guard<std::recursive_mutex> lock(keyboardCmdLock_);
     int32_t cmdCount = ++cmdId_;
@@ -848,8 +866,8 @@ void InputMethodAbility::HandleRequestKeyboardReasonChanged(const RequestKeyboar
 void InputMethodAbility::InvokeAttachOptionsCallback(const AttachOptions &options, bool isFirstNotify)
 {
     auto oldOptions = GetAttachOptions();
-    if (!isFirstNotify && oldOptions.isSimpleKeyboardEnabled == options.isSimpleKeyboardEnabled
-        && options.requestKeyboardReason == oldOptions.requestKeyboardReason) {
+    if (!isFirstNotify && oldOptions.isSimpleKeyboardEnabled == options.isSimpleKeyboardEnabled &&
+        options.requestKeyboardReason == oldOptions.requestKeyboardReason) {
         return;
     }
     SetAttachOptions(options);
@@ -965,8 +983,7 @@ int32_t InputMethodAbility::GetTextBeforeCursor(int32_t number, std::u16string &
     return ret;
 }
 
-int32_t InputMethodAbility::GetTextAfterCursor(
-    int32_t number, std::u16string &text, const AsyncIpcCallBack &callback)
+int32_t InputMethodAbility::GetTextAfterCursor(int32_t number, std::u16string &text, const AsyncIpcCallBack &callback)
 {
     InputMethodSyncTrace tracer("IMA_GetTextAfterCursor");
     IMSA_HILOGD("InputMethodAbility, number: %{public}d.", number);
@@ -1157,8 +1174,9 @@ void InputMethodAbility::SetInputDataChannel(const sptr<IRemoteObject> &object)
 
     dataChannelDeathRecipient_ = new (std::nothrow) InputDeathRecipient();
     if (dataChannelDeathRecipient_ != nullptr) {
-        dataChannelDeathRecipient_->SetDeathRecipient(
-            [this, object](const wptr<IRemoteObject> &remote) { OnInputDataChannelDied(object); });
+        dataChannelDeathRecipient_->SetDeathRecipient([this, object](const wptr<IRemoteObject> &remote) {
+            OnInputDataChannelDied(object);
+        });
         if (object->IsProxyObject() && !object->AddDeathRecipient(dataChannelDeathRecipient_)) {
             IMSA_HILOGE("failed to add death recipient!");
         }
@@ -1815,8 +1833,8 @@ void InputMethodAbility::NotifyKeyboardHeight(uint32_t panelHeight, PanelFlag pa
     channel->NotifyKeyboardHeight(panelHeight);
 }
 
-int32_t InputMethodAbility::SendPrivateCommand(const std::unordered_map<std::string, PrivateDataValue> &privateCommand,
-    bool validateDefaultIme)
+int32_t InputMethodAbility::SendPrivateCommand(
+    const std::unordered_map<std::string, PrivateDataValue> &privateCommand, bool validateDefaultIme)
 {
     if (validateDefaultIme && !IsDefaultIme()) {
         IMSA_HILOGE("current is not default ime!");
@@ -1872,8 +1890,7 @@ void InputMethodAbility::PushPrivateCommand()
     privateCommandData_.clear();
 }
 
-void InputMethodAbility::UpdatePrivateCommand(
-    const std::unordered_map<std::string, PrivateDataValue> &privateCommand)
+void InputMethodAbility::UpdatePrivateCommand(const std::unordered_map<std::string, PrivateDataValue> &privateCommand)
 {
     std::lock_guard<std::mutex> lock(privateCommandLock_);
     if (privateCommandData_.size() >= MAX_PRIVATE_COMMAND_QUEUE_SIZE) {
@@ -2078,6 +2095,7 @@ void InputMethodAbility::SetBindClientInfo(const InputClientInfo &clientInfo)
 {
     std::lock_guard<std::mutex> lock(bindClientInfoLock_);
     bindClientInfo_ = { clientInfo.pid, clientInfo.type, clientInfo.name };
+    boundClientPid_.store(clientInfo.pid);
 }
 
 HiSysEventClientInfo InputMethodAbility::GetBindClientInfo()
@@ -2090,6 +2108,7 @@ void InputMethodAbility::ClearBindClientInfo()
 {
     std::lock_guard<std::mutex> lock(bindClientInfoLock_);
     bindClientInfo_ = { };
+    boundClientPid_.store(-1);
 }
 
 void InputMethodAbility::ReportImeStartInput(

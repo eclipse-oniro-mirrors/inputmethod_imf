@@ -34,22 +34,22 @@
 #include <vector>
 
 #include "global.h"
-#include "iinput_data_channel.h"
 #include "identity_checker_mock.h"
+#include "iinput_data_channel.h"
 #include "input_attribute.h"
 #include "input_control_channel_stub.h"
 #include "input_data_channel_proxy.h"
 #include "input_data_channel_service_impl.h"
-#include "keyboard_listener_test_impl.h"
-#include "input_method_core_proxy.h"
 #include "input_method_ability_interface.h"
 #include "input_method_agent_service_impl.h"
+#include "input_method_core_proxy.h"
 #include "input_method_core_service_impl.h"
 #include "input_method_core_stub.h"
 #include "input_method_panel.h"
-#include "inputmethod_message_handler.h"
-#include "scope_utils.h"
 #include "input_method_system_ability_proxy.h"
+#include "inputmethod_message_handler.h"
+#include "keyboard_listener_test_impl.h"
+#include "scope_utils.h"
 #include "tdd_util.h"
 #include "text_listener.h"
 
@@ -235,12 +235,16 @@ public:
 
         sptr<IInputDataChannel> channel = iface_cast<IInputDataChannel>(imc_->clientInfo_.channel);
         inputMethodAbility_.SetInputDataChannel(channel->AsObject());
+        InputClientInfo clientInfo;
+        clientInfo.pid = getpid();
+        inputMethodAbility_.SetBindClientInfo(clientInfo);
         IMSA_HILOGI("end");
     }
     static void GetIMCDetachIMA()
     {
         imc_->OnInputStop();
         inputMethodAbility_.ClearDataChannel(inputMethodAbility_.dataChannelObject_);
+        inputMethodAbility_.ClearBindClientInfo();
         IMSA_HILOGI("end");
     }
     void SetUp()
@@ -2757,6 +2761,95 @@ HWTEST_F(InputMethodAbilityTest, testInvokeAttachOptionsCallback, TestSize.Level
     uint64_t displayidNew = 1;
     auto ret = inputMethodAbility_.IsDisplayChanged(displayid, displayidNew);
     EXPECT_TRUE(ret);
+}
+
+/**
+ * @tc.name: testInvokeAttachOptionsCallback_ReasonChanged
+ * @tc.desc: Test InvokeAttachOptionsCallback when requestKeyboardReason differs from old but isSimpleKeyboardEnabled
+ * same
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testInvokeAttachOptionsCallback_ReasonChanged, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbilityTest testInvokeAttachOptionsCallback_ReasonChanged START");
+    auto textInputClientListener = std::make_shared<TextInputClientListenerImpl>();
+    inputMethodAbility_.SetTextInputClientListener(textInputClientListener);
+    AttachOptions options;
+    options.isSimpleKeyboardEnabled = true;
+    options.requestKeyboardReason = RequestKeyboardReason::TOUCH;
+    inputMethodAbility_.SetAttachOptions(options);
+    // Same isSimpleKeyboardEnabled, different requestKeyboardReason → should NOT return early
+    options.requestKeyboardReason = RequestKeyboardReason::MOUSE;
+    inputMethodAbility_.InvokeAttachOptionsCallback(options, false);
+    EXPECT_EQ(inputMethodAbility_.GetAttachOptions().requestKeyboardReason, RequestKeyboardReason::MOUSE);
+}
+
+/**
+ * @tc.name: testCreatePanel_WithIsShowAfterCreate
+ * @tc.desc: Test CreatePanel when isShowAfterCreate_ is true with SOFT_KEYBOARD non-candidate panel
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testCreatePanel_WithIsShowAfterCreate, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbilityTest testCreatePanel_WithIsShowAfterCreate START");
+    TaskManager::GetInstance().SetInited(true);
+    inputMethodAbility_.panels_.Clear();
+    inputMethodAbility_.SetImeListener(std::make_shared<InputMethodEngineListenerImpl>());
+    // Trigger ShowKeyboard without panel → sets isShowAfterCreate_ = true
+    auto ret = inputMethodAbility_.ShowKeyboard(static_cast<int32_t>(RequestKeyboardReason::NONE));
+    EXPECT_EQ(ErrorCode::NO_ERROR, ret);
+    EXPECT_TRUE(inputMethodAbility_.isShowAfterCreate_.load());
+    // CreatePanel with SOFT_KEYBOARD FLG_FIXED → enters the isShowAfterCreate_ branch
+    std::shared_ptr<InputMethodPanel> softKeyboardPanel = nullptr;
+    {
+        AccessScope scope(currentImeTokenId_, currentImeUid_);
+        PanelInfo panelInfo = {};
+        panelInfo.panelType = SOFT_KEYBOARD;
+        panelInfo.panelFlag = FLG_FIXED;
+        ret = inputMethodAbility_.CreatePanel(nullptr, panelInfo, softKeyboardPanel);
+        EXPECT_EQ(ErrorCode::NO_ERROR, ret);
+    }
+    EXPECT_FALSE(inputMethodAbility_.isShowAfterCreate_.load());
+    BlockRetry(waitTaskEmptyInterval_, waitTaskEmptyTimes_, IsTaskEmpty);
+    if (softKeyboardPanel != nullptr) {
+        inputMethodAbility_.DestroyPanel(softKeyboardPanel);
+    }
+    inputMethodAbility_.panels_.Clear();
+}
+
+/**
+ * @tc.name: testHidePanel_WithIsShowAfterCreate
+ * @tc.desc: Test HidePanel when isShowAfterCreate_ is true with SOFT_KEYBOARD non-candidate panel
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testHidePanel_WithIsShowAfterCreate, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbilityTest testHidePanel_WithIsShowAfterCreate START");
+    TaskManager::GetInstance().SetInited(true);
+    inputMethodAbility_.panels_.Clear();
+    // Set isShowAfterCreate_ to true manually (simulating ShowKeyboard before panel creation)
+    inputMethodAbility_.isShowAfterCreate_.store(true);
+    // Create a SOFT_KEYBOARD panel with FLG_FIXED
+    std::shared_ptr<InputMethodPanel> softKeyboardPanel = nullptr;
+    {
+        AccessScope scope(currentImeTokenId_, currentImeUid_);
+        PanelInfo panelInfo = {};
+        panelInfo.panelType = SOFT_KEYBOARD;
+        panelInfo.panelFlag = FLG_FIXED;
+        auto ret = inputMethodAbility_.CreatePanel(nullptr, panelInfo, softKeyboardPanel);
+        EXPECT_EQ(ErrorCode::NO_ERROR, ret);
+    }
+    // isShowAfterCreate_ may have been reset by CreatePanel, set it again
+    inputMethodAbility_.isShowAfterCreate_.store(true);
+    EXPECT_TRUE(inputMethodAbility_.isShowAfterCreate_.load());
+    // HidePanel with SOFT_KEYBOARD non-candidate → enters isShowAfterCreate_ branch → resets to false
+    auto hideRet = inputMethodAbility_.HidePanel(softKeyboardPanel);
+    EXPECT_EQ(ErrorCode::NO_ERROR, hideRet);
+    EXPECT_FALSE(inputMethodAbility_.isShowAfterCreate_.load());
+    if (softKeyboardPanel != nullptr) {
+        inputMethodAbility_.DestroyPanel(softKeyboardPanel);
+    }
+    inputMethodAbility_.panels_.Clear();
 }
 
 /**

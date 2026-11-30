@@ -14,27 +14,28 @@
  */
 #include "../mock/datashare_helper.h"
 #include "app_mgr_adapter.h"
+#include "client_group.h"
 #include "exam_mode_manager.h"
 #include "full_ime_info_manager.h"
-#include "ime_info_inquirer.h"
-#include "input_method_agent_service_impl.h"
-#include "input_method_core_service_impl.h"
-#include "input_method_controller.h"
-#include "input_method_system_ability.h"
-#include "peruser_session.h"
-#include "os_account_adapter.h"
-#include "wms_connection_observer.h"
-#include "settings_data_utils.h"
-#include "input_type_manager.h"
-#include "user_session_manager.h"
-#include "system_param_adapter.h"
-#include "ime_state_manager_factory.h"
-#include "inputmethod_message_handler.h"
 #include "identity_checker_impl.h"
 #include "identity_checker_mock.h"
-#include "client_group.h"
-#include "window_adapter.h"
+#include "ime_info_inquirer.h"
+#include "ime_state_manager_factory.h"
+#include "input_method_ability.h"
+#include "input_method_agent_service_impl.h"
+#include "input_method_controller.h"
+#include "input_method_core_service_impl.h"
+#include "input_method_system_ability.h"
+#include "input_type_manager.h"
+#include "inputmethod_message_handler.h"
+#include "os_account_adapter.h"
 #include "parameters.h"
+#include "peruser_session.h"
+#include "settings_data_utils.h"
+#include "system_param_adapter.h"
+#include "user_session_manager.h"
+#include "window_adapter.h"
+#include "wms_connection_observer.h"
 #include <gtest/gtest.h>
 #include <gtest/hwext/gtest-multithread.h>
 #include <sys/time.h>
@@ -66,27 +67,30 @@ void SetMockScreenLocked(bool isScreenLocked);
 void ResetMockScreenLock();
 } // namespace MiscServices
 } // namespace OHOS
+#include "accesstoken_kit.h"
 #include "iinput_method_agent.h"
 #include "iinput_method_core.h"
 #include "im_common_event_manager.h"
-
 #include "input_client_service_impl.h"
 #include "input_client_stub.h"
 #include "input_death_recipient.h"
-#include "input_method_utils.h"
 #include "input_method_ability.h"
+#include "input_method_ability_interface.h"
 #include "input_method_agent_proxy.h"
 #include "input_method_agent_service_impl.h"
 #include "input_method_agent_stub.h"
 #include "input_method_core_service_impl.h"
 #include "input_method_core_stub.h"
 #include "input_method_engine_listener_impl.h"
+#include "input_method_utils.h"
+#include "ipc_skeleton.h"
 #include "itypes_util.h"
 #include "keyboard_event.h"
+#include "nativetoken_kit.h"
 #include "nocopyable.h"
-#include "ipc_skeleton.h"
 #include "os_account_manager.h"
 #include "tdd_util.h"
+#include "token_setproc.h"
 
 using namespace testing::ext;
 using namespace testing::mt;
@@ -8083,6 +8087,832 @@ HWTEST_F(InputMethodPrivateMemberTest, IMSA_ShowCurrentInputInner_NoArg_009, Tes
     InputTypeManager::GetInstance().inputTypes_.erase(InputType::STYLUS_INPUT);
     InputTypeManager::GetInstance().Set(false);
     UserSessionManager::GetInstance().userSessions_.clear();
+}
+
+// ==================== Vulnerability fix TDD coverage ====================
+
+// ---------- F1: InputMethodAbility::IsCalledByBoundClient pid check logic ----------
+
+/**
+ * @tc.name: IMA_IsCalledByBoundClient_NoBinding_ReturnsFalse
+ * @tc.desc: IsCalledByBoundClient returns false when no client is bound (boundClientPid == -1).
+ *           Covers the boundPid < 0 branch of the new IsCalledByBoundClient method.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, IMA_IsCalledByBoundClient_NoBinding_ReturnsFalse, TestSize.Level0)
+{
+    IMSA_HILOGI("IMA_IsCalledByBoundClient_NoBinding_ReturnsFalse TEST START");
+    auto &ima = InputMethodAbility::GetInstance();
+    ima.ClearBindClientInfo();
+    // No client bound -> boundClientPid_ is -1 -> any pid should be rejected.
+    EXPECT_FALSE(ima.IsCalledByBoundClient(IPCSkeleton::GetCallingPid()));
+    EXPECT_FALSE(ima.IsCalledByBoundClient(0));
+    EXPECT_FALSE(ima.IsCalledByBoundClient(12345));
+}
+
+/**
+ * @tc.name: IMA_IsCalledByBoundClient_BoundPid_ReturnsTrue
+ * @tc.desc: IsCalledByBoundClient returns true when callingPid matches bound client pid and false when mismatched.
+ *           Covers the callingPid != boundPid branch and the success branch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, IMA_IsCalledByBoundClient_BoundPid_ReturnsTrue, TestSize.Level0)
+{
+    IMSA_HILOGI("IMA_IsCalledByBoundClient_BoundPid_ReturnsTrue TEST START");
+    auto &ima = InputMethodAbility::GetInstance();
+    ima.ClearBindClientInfo();
+    // Bind a client with a known pid.
+    InputClientInfo clientInfo;
+    clientInfo.pid = 5678;
+    ima.SetBindClientInfo(clientInfo);
+    // callingPid matches boundClientPid_ -> true.
+    EXPECT_TRUE(ima.IsCalledByBoundClient(5678));
+    // different pid -> false.
+    EXPECT_FALSE(ima.IsCalledByBoundClient(5679));
+    ima.ClearBindClientInfo();
+}
+
+// ---------- F2: InputMethodAgentServiceImpl caller authorization (VerifyCaller) ----------
+
+/**
+ * @tc.name: AgentStub_UnboundClient_MethodsRejected
+ * @tc.desc: All agent service methods reject callers with ERROR_STATUS_SYSTEM_PERMISSION when no client is bound
+ *           (boundClientPid_ == -1). Covers the VerifyCaller reject branch for every gated method.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, AgentStub_UnboundClient_MethodsRejected, TestSize.Level0)
+{
+    IMSA_HILOGI("AgentStub_UnboundClient_MethodsRejected TEST START");
+    auto &ima = InputMethodAbility::GetInstance();
+    ima.ClearBindClientInfo();
+    sptr<InputMethodAgentServiceImpl> agent = new (std::nothrow) InputMethodAgentServiceImpl();
+    ASSERT_NE(agent, nullptr);
+
+    MiscServices::KeyEventValue keyEvent;
+    EXPECT_EQ(agent->DispatchKeyEvent(keyEvent, 0, nullptr), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_EQ(agent->SetCallingWindow(0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_EQ(agent->OnCursorUpdate(0, 0, 0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_EQ(agent->OnSelectionChange("", 0, 0, 0, 0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    Value value;
+    EXPECT_EQ(agent->SendPrivateCommand(value), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    InputAttributeInner attributeInner;
+    EXPECT_EQ(agent->OnAttributeChange(attributeInner), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    ArrayBuffer arraybuffer;
+    EXPECT_EQ(agent->SendMessage(arraybuffer), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_EQ(agent->DiscardTypingText(), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_EQ(agent->OnFunctionKey(0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    ResponseDataInner msg;
+    EXPECT_EQ(agent->ResponseDataChannel(0, 0, msg), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+}
+
+/**
+ * @tc.name: AgentStub_MismatchedPid_MethodsRejected
+ * @tc.desc: Agent service methods reject callers whose pid does not match the bound client pid.
+ *           Covers the callingPid != boundPid branch of VerifyCaller.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, AgentStub_MismatchedPid_MethodsRejected, TestSize.Level0)
+{
+    IMSA_HILOGI("AgentStub_MismatchedPid_MethodsRejected TEST START");
+    auto &ima = InputMethodAbility::GetInstance();
+    ima.ClearBindClientInfo();
+    // Bind a client with a pid that does NOT match the test process calling pid.
+    InputClientInfo clientInfo;
+    clientInfo.pid = 99999;
+    ima.SetBindClientInfo(clientInfo);
+
+    sptr<InputMethodAgentServiceImpl> agent = new (std::nothrow) InputMethodAgentServiceImpl();
+    ASSERT_NE(agent, nullptr);
+    // The test process calling pid != 99999 -> VerifyCaller rejects all methods.
+    MiscServices::KeyEventValue keyEvent;
+    EXPECT_EQ(agent->DispatchKeyEvent(keyEvent, 0, nullptr), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_EQ(agent->SetCallingWindow(0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_EQ(agent->OnCursorUpdate(0, 0, 0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_EQ(agent->OnSelectionChange("", 0, 0, 0, 0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    Value value;
+    EXPECT_EQ(agent->SendPrivateCommand(value), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    InputAttributeInner attributeInner;
+    EXPECT_EQ(agent->OnAttributeChange(attributeInner), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_EQ(agent->SendMessage(ArrayBuffer {}), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_EQ(agent->DiscardTypingText(), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_EQ(agent->OnFunctionKey(0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    ResponseDataInner msg;
+    EXPECT_EQ(agent->ResponseDataChannel(0, 0, msg), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    ima.ClearBindClientInfo();
+}
+
+/**
+ * @tc.name: AgentStub_BoundClient_MethodsProceedPastAuth
+ * @tc.desc: Agent service methods proceed past the VerifyCaller gate when the caller pid matches the bound client pid.
+ *           The return value must NOT be ERROR_STATUS_SYSTEM_PERMISSION (subsequent logic may return other errors).
+ *           Covers the VerifyCaller pass branch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, AgentStub_BoundClient_MethodsProceedPastAuth, TestSize.Level0)
+{
+    IMSA_HILOGI("AgentStub_BoundClient_MethodsProceedPastAuth TEST START");
+    auto &ima = InputMethodAbility::GetInstance();
+    ima.ClearBindClientInfo();
+    // Bind a client with the current process pid so IsCalledByBoundClient passes.
+    InputClientInfo clientInfo;
+    clientInfo.pid = IPCSkeleton::GetCallingPid();
+    ima.SetBindClientInfo(clientInfo);
+
+    sptr<InputMethodAgentServiceImpl> agent = new (std::nothrow) InputMethodAgentServiceImpl();
+    ASSERT_NE(agent, nullptr);
+
+    // Methods that post tasks / delegate should not return the permission error.
+    EXPECT_NE(agent->OnCursorUpdate(0, 0, 0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_NE(agent->OnFunctionKey(0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_NE(agent->OnSelectionChange("", 0, 0, 0, 0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_NE(agent->OnAttributeChange(InputAttributeInner {}), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_NE(agent->SendMessage(ArrayBuffer {}), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_NE(agent->SetCallingWindow(0), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    // Cover the remaining pass-through branches for DispatchKeyEvent, SendPrivateCommand,
+    // DiscardTypingText and ResponseDataChannel.
+    MiscServices::KeyEventValue keyEvent;
+    EXPECT_NE(agent->DispatchKeyEvent(keyEvent, 0, nullptr), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    Value value;
+    EXPECT_NE(agent->SendPrivateCommand(value), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    EXPECT_NE(agent->DiscardTypingText(), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    ResponseDataInner msg;
+    EXPECT_NE(agent->ResponseDataChannel(0, 0, msg), ErrorCode::ERROR_STATUS_SYSTEM_PERMISSION);
+    ima.ClearBindClientInfo();
+}
+
+// ---------- F3: StartInputType SECURITY_INPUT unified permission gate ----------
+
+namespace {
+void SetupSecurityImeEnv(int32_t userId, const std::string &bundleName, const std::string &extName)
+{
+    ImeInfoInquirer::GetInstance().systemConfig_.defaultInputMethod = bundleName + "/" + extName;
+    FullImeInfo fullImeInfo;
+    fullImeInfo.prop.name = bundleName;
+    fullImeInfo.prop.id = extName;
+    SubProperty subProp;
+    subProp.id = extName;
+    fullImeInfo.subProps.push_back(subProp);
+    FullImeInfoManager::GetInstance().fullImeInfos_[userId].push_back(fullImeInfo);
+    auto session = std::make_shared<PerUserSession>(userId, nullptr);
+    UserSessionManager::GetInstance().userSessions_.insert_or_assign(userId, session);
+}
+
+void TeardownSecurityImeEnv(int32_t userId)
+{
+    InputTypeManager::GetInstance().inputTypes_.erase(InputType::SECURITY_INPUT);
+    InputTypeManager::GetInstance().inputTypes_.erase(InputType::STYLUS_INPUT);
+    InputTypeManager::GetInstance().isTypeCfgReady_ = false;
+    InputTypeManager::GetInstance().Set(false);
+    UserSessionManager::GetInstance().userSessions_.erase(userId);
+    FullImeInfoManager::GetInstance().fullImeInfos_.erase(userId);
+    ImeInfoInquirer::GetInstance().systemConfig_.defaultInputMethod.clear();
+}
+} // namespace
+
+/**
+ * @tc.name: SA_StartInputType_SecurityInput_Fallback_PermissionDenied
+ * @tc.desc: SECURITY_INPUT fallback path (GetImeByInputType fails) now checks IsStartInputTypePermitted and
+ *           returns ERROR_STATUS_PERMISSION_DENIED when not permitted. Covers the new fallback permission gate.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_SecurityInput_Fallback_PermissionDenied, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_SecurityInput_Fallback_PermissionDenied TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    // isTypeCfgReady_ = false -> GetImeByInputType fails -> fallback path.
+    InputTypeManager::GetInstance().isTypeCfgReady_ = false;
+
+    auto ret = imsa->StartInputType(userId, InputType::SECURITY_INPUT, false);
+    EXPECT_EQ(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+/**
+ * @tc.name: SA_StartInputType_SecurityInput_Fallback_Permitted_Proceeds
+ * @tc.desc: SECURITY_INPUT fallback path proceeds to StartUserSpecifiedIme when IsStartInputTypePermitted returns
+ *           true. Covers the fallback permission-gate pass branch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_SecurityInput_Fallback_Permitted_Proceeds, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_SecurityInput_Fallback_Permitted_Proceeds TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    IdentityCheckerMock::SetBundleNameValid(true);
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    // isTypeCfgReady_ = false -> GetImeByInputType fails -> fallback path, but permission passes.
+    InputTypeManager::GetInstance().isTypeCfgReady_ = false;
+
+    auto ret = imsa->StartInputType(userId, InputType::SECURITY_INPUT, false);
+    // Permission gate passed; StartUserSpecifiedIme runs and fails in the test env with a non-permission error.
+    EXPECT_NE(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+/**
+ * @tc.name: SA_StartInputType_SecurityInput_MainPath_PermissionDenied
+ * @tc.desc: SECURITY_INPUT main path (GetImeByInputType succeeds) now calls OnStartInputType with
+ *           isCheckPermission=true and returns ERROR_STATUS_PERMISSION_DENIED when not permitted.
+ *           Covers the unified permission check for the SECURITY_INPUT main path (previously isCheckPermission=false).
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_SecurityInput_MainPath_PermissionDenied, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_SecurityInput_MainPath_PermissionDenied TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    // Configure a SECURITY_INPUT ime so GetImeByInputType succeeds -> main path.
+    InputTypeManager::GetInstance().isTypeCfgReady_ = true;
+    ImeIdentification securityIme { "com.example.securityime", "SecurityExt" };
+    InputTypeManager::GetInstance().inputTypes_.insert_or_assign(InputType::SECURITY_INPUT, securityIme);
+
+    auto ret = imsa->StartInputType(userId, InputType::SECURITY_INPUT, false);
+    EXPECT_EQ(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+/**
+ * @tc.name: SA_StartInputType_SecurityInput_MainPath_Permitted_Proceeds
+ * @tc.desc: SECURITY_INPUT main path passes the unified permission gate when IsStartInputTypePermitted returns true.
+ *           Covers the main-path permission-gate pass branch for SECURITY_INPUT.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_SecurityInput_MainPath_Permitted_Proceeds, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_SecurityInput_MainPath_Permitted_Proceeds TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    IdentityCheckerMock::SetBundleNameValid(true);
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    InputTypeManager::GetInstance().isTypeCfgReady_ = true;
+    ImeIdentification securityIme { "com.example.securityime", "SecurityExt" };
+    InputTypeManager::GetInstance().inputTypes_.insert_or_assign(InputType::SECURITY_INPUT, securityIme);
+
+    auto ret = imsa->StartInputType(userId, InputType::SECURITY_INPUT, false);
+    // Permission gate passed; downstream switching may return other errors, but not permission denied.
+    EXPECT_NE(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+// ---------- F3b: StartInputType STYLUS_INPUT unified permission gate ----------
+
+/**
+ * @tc.name: SA_StartInputType_StylusInput_Fallback_PermissionDenied
+ * @tc.desc: STYLUS_INPUT fallback path (GetImeByInputType fails) now checks IsStartInputTypePermitted and
+ *           returns ERROR_STATUS_PERMISSION_DENIED when not permitted.
+ *           Covers the new fallback permission gate for STYLUS_INPUT.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_StylusInput_Fallback_PermissionDenied, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_StylusInput_Fallback_PermissionDenied TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    InputTypeManager::GetInstance().isTypeCfgReady_ = false;
+
+    auto ret = imsa->StartInputType(userId, InputType::STYLUS_INPUT, false);
+    EXPECT_EQ(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+/**
+ * @tc.name: SA_StartInputType_StylusInput_Fallback_Permitted_Proceeds
+ * @tc.desc: STYLUS_INPUT fallback path proceeds to StartUserSpecifiedIme when IsStartInputTypePermitted returns true.
+ *           Covers the fallback permission-gate pass branch for STYLUS_INPUT.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_StylusInput_Fallback_Permitted_Proceeds, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_StylusInput_Fallback_Permitted_Proceeds TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    IdentityCheckerMock::SetBundleNameValid(true);
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    InputTypeManager::GetInstance().isTypeCfgReady_ = false;
+
+    auto ret = imsa->StartInputType(userId, InputType::STYLUS_INPUT, false);
+    EXPECT_NE(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+/**
+ * @tc.name: SA_StartInputType_StylusInput_MainPath_PermissionDenied
+ * @tc.desc: STYLUS_INPUT main path (GetImeByInputType succeeds) now calls OnStartInputType with
+ *           isCheckPermission=true and returns ERROR_STATUS_PERMISSION_DENIED when not permitted.
+ *           Covers the unified permission check for the STYLUS_INPUT main path (previously isCheckPermission=false).
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_StylusInput_MainPath_PermissionDenied, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_StylusInput_MainPath_PermissionDenied TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    InputTypeManager::GetInstance().isTypeCfgReady_ = true;
+    ImeIdentification stylusIme { "com.example.stylusime", "StylusExt" };
+    InputTypeManager::GetInstance().inputTypes_.insert_or_assign(InputType::STYLUS_INPUT, stylusIme);
+
+    auto ret = imsa->StartInputType(userId, InputType::STYLUS_INPUT, false);
+    EXPECT_EQ(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+/**
+ * @tc.name: SA_StartInputType_StylusInput_MainPath_Permitted_Proceeds
+ * @tc.desc: STYLUS_INPUT main path passes the unified permission gate when IsStartInputTypePermitted returns true.
+ *           Covers the main-path permission-gate pass branch for STYLUS_INPUT.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_StylusInput_MainPath_Permitted_Proceeds, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_StylusInput_MainPath_Permitted_Proceeds TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    IdentityCheckerMock::SetBundleNameValid(true);
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    InputTypeManager::GetInstance().isTypeCfgReady_ = true;
+    ImeIdentification stylusIme { "com.example.stylusime", "StylusExt" };
+    InputTypeManager::GetInstance().inputTypes_.insert_or_assign(InputType::STYLUS_INPUT, stylusIme);
+
+    auto ret = imsa->StartInputType(userId, InputType::STYLUS_INPUT, false);
+    EXPECT_NE(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+// ---------- F4: IdentityCheckerImpl::IsBrokerInner uid check ----------
+
+namespace {
+uint64_t AllocBrokerNativeToken()
+{
+    const char *perms[] = { "ohos.permission.CONNECT_IME_ABILITY" };
+    TokenInfoParams infoInstance = {
+        .dcapsNum = 0,
+        .permsNum = sizeof(perms) / sizeof(perms[0]),
+        .aclsNum = 0,
+        .dcaps = nullptr,
+        .perms = perms,
+        .acls = nullptr,
+        .processName = "broker",
+        .aplStr = "system_basic",
+    };
+    uint64_t tokenId = GetAccessTokenId(&infoInstance);
+    SetSelfTokenID(tokenId);
+    OHOS::Security::AccessToken::AccessTokenKit::ReloadNativeTokenInfo();
+    return tokenId;
+}
+} // namespace
+
+/**
+ * @tc.name: IdentityChecker_IsBrokerInner_NonNativeToken_ReturnsFalse
+ * @tc.desc: IsBroker returns false for a non-native token (IsNativeSa returns false). Covers the IsNativeSa early
+ *           return branch of IsBrokerInner (branch A).
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, IdentityChecker_IsBrokerInner_NonNativeToken_ReturnsFalse, TestSize.Level0)
+{
+    IMSA_HILOGI("IdentityChecker_IsBrokerInner_NonNativeToken_ReturnsFalse TEST START");
+    IdentityCheckerImpl checker;
+    // Token id 0 is not a TOKEN_NATIVE -> IsNativeSa returns false -> IsBrokerInner returns false before uid check.
+    EXPECT_FALSE(checker.IsBroker(0));
+}
+
+/**
+ * @tc.name: IdentityChecker_IsBrokerInner_NativeNonBrokerToken_ReturnsFalse
+ * @tc.desc: IsBroker returns false for a native token whose processName is not "broker". Covers branch B of
+ *           IsBrokerInner (native token, processName != "broker" -> false).
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, IdentityChecker_IsBrokerInner_NativeNonBrokerToken_ReturnsFalse, TestSize.Level0)
+{
+    IMSA_HILOGI("IdentityChecker_IsBrokerInner_NativeNonBrokerToken_ReturnsFalse TEST START");
+    TddUtil::StorageSelfTokenID();
+    // GrantNativePermission allocates a native token with processName = "imf_test" (not "broker").
+    TddUtil::GrantNativePermission();
+    auto tokenId = TddUtil::GetCurrentTokenID();
+    IdentityCheckerImpl checker;
+    // Native token, but processName != "broker" -> IsBrokerInner returns false at branch B.
+    EXPECT_FALSE(checker.IsBroker(tokenId));
+    TddUtil::RestoreSelfTokenID();
+}
+
+/**
+ * @tc.name: IdentityChecker_IsBrokerInner_BrokerToken_BrokerUid_ReturnsTrue
+ * @tc.desc: IsBroker returns true for a broker native token when the calling uid is the broker process uid (5557).
+ *           Covers branch D of IsBrokerInner (broker token, callingUid == brokerUid -> true).
+ *           Requires root privilege to call setuid(5557); skips if setuid fails.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, IdentityChecker_IsBrokerInner_BrokerToken_BrokerUid_ReturnsTrue, TestSize.Level0)
+{
+    IMSA_HILOGI("IdentityChecker_IsBrokerInner_BrokerToken_BrokerUid_ReturnsTrue TEST START");
+    TddUtil::StorageSelfTokenID();
+    auto tokenId = AllocBrokerNativeToken();
+    ASSERT_NE(tokenId, 0U);
+    auto origUid = getuid();
+    constexpr int32_t brokerUid = 5557;
+    if (setuid(brokerUid) != 0) {
+        IMSA_HILOGW("setuid(%{public}d) failed, skip branch D test (requires root).", brokerUid);
+        TddUtil::RestoreSelfTokenID();
+        GTEST_SKIP();
+    }
+    IdentityCheckerImpl checker;
+    EXPECT_TRUE(checker.IsBroker(tokenId));
+    setuid(origUid);
+    TddUtil::RestoreSelfTokenID();
+}
+
+/**
+ * @tc.name: IsBrokerInner_BrokerToken_NonBrokerUid_ReturnsFalse
+ * @tc.desc: IsBroker returns false for a broker native token when the calling uid is NOT the broker process uid.
+ *           Covers branch C of IsBrokerInner (broker token, callingUid != brokerUid -> false).
+ *           Requires root privilege to call setuid; skips if setuid fails.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, IsBrokerInner_BrokerToken_NonBrokerUid_ReturnsFalse, TestSize.Level0)
+{
+    IMSA_HILOGI("IsBrokerInner_BrokerToken_NonBrokerUid_ReturnsFalse TEST START");
+    TddUtil::StorageSelfTokenID();
+    auto tokenId = AllocBrokerNativeToken();
+    ASSERT_NE(tokenId, 0U);
+    auto origUid = getuid();
+    // Switch to a non-broker system uid (e.g. 1000, which is < 10000 but != 5557).
+    if (setuid(1000) != 0) {
+        IMSA_HILOGW("setuid(1000) failed, skip branch C test (requires root).");
+        TddUtil::RestoreSelfTokenID();
+        GTEST_SKIP();
+    }
+    IdentityCheckerImpl checker;
+    // Broker token but callingUid != 5557 -> IsBrokerInner returns false.
+    EXPECT_FALSE(checker.IsBroker(tokenId));
+    setuid(origUid);
+    TddUtil::RestoreSelfTokenID();
+}
+
+// ---------- F5: IsStartInputTypePermitted branch coverage ----------
+
+/**
+ * @tc.name: SA_IsStartInputTypePermitted_DefaultImeNull_ReturnsFalse
+ * @tc.desc: IsStartInputTypePermitted returns false when GetDefaultImeInfo returns nullptr
+ *           (no default ime configured). Covers the defaultIme == nullptr early-return branch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_IsStartInputTypePermitted_DefaultImeNull_ReturnsFalse, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_IsStartInputTypePermitted_DefaultImeNull_ReturnsFalse TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    // Create session so StartInputType gets past the session-null check.
+    auto session = std::make_shared<PerUserSession>(userId, nullptr);
+    UserSessionManager::GetInstance().userSessions_.insert_or_assign(userId, session);
+    // Ensure GetImeByInputType fails for SECURITY_INPUT (no type config).
+    InputTypeManager::GetInstance().inputTypes_.erase(InputType::SECURITY_INPUT);
+    InputTypeManager::GetInstance().isTypeCfgReady_.store(false);
+    // Do NOT set defaultInputMethod -> GetDefaultImeInfo returns nullptr.
+    ImeInfoInquirer::GetInstance().systemConfig_.defaultInputMethod.clear();
+
+    auto ret = imsa->StartInputType(userId, InputType::SECURITY_INPUT, false);
+    // Fallback path: IsStartInputTypePermitted returns false (defaultIme == nullptr) -> permission denied.
+    EXPECT_EQ(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    // Cleanup.
+    UserSessionManager::GetInstance().userSessions_.erase(userId);
+}
+
+/**
+ * @tc.name: SA_IsStartInputTypePermitted_HasPermission_ReturnsTrue
+ * @tc.desc: IsStartInputTypePermitted returns true via HasPermission when IsBundleNameValid is false.
+ *           Covers the HasPermission == true branch of IsStartInputTypePermitted.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_IsStartInputTypePermitted_HasPermission_ReturnsTrue, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_IsStartInputTypePermitted_HasPermission_ReturnsTrue TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    // HasPermission returns true but IsBundleNameValid returns false.
+    IdentityCheckerMock::SetPermission(true);
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    InputTypeManager::GetInstance().isTypeCfgReady_ = false;
+
+    auto ret = imsa->StartInputType(userId, InputType::SECURITY_INPUT, false);
+    // Permission passed via HasPermission -> proceeds past gate (not permission denied).
+    EXPECT_NE(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+/**
+ * @tc.name: SA_IsStartInputTypePermitted_FocusedButNotBound_ReturnsFalse
+ * @tc.desc: IsStartInputTypePermitted returns false when IsFocused is true but the session has no bound
+ *           client (IsBoundToClient returns false). Covers the IsFocused && !IsBoundToClient branch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_IsStartInputTypePermitted_FocusedButNotBound_ReturnsFalse, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_IsStartInputTypePermitted_FocusedButNotBound_ReturnsFalse TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    // IsFocused true but IsBundleNameValid and HasPermission false; no client bound -> IsBoundToClient false.
+    IdentityCheckerMock::SetFocused(true);
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    InputTypeManager::GetInstance().isTypeCfgReady_ = false;
+
+    auto ret = imsa->StartInputType(userId, InputType::SECURITY_INPUT, false);
+    // IsFocused true but IsBoundToClient false -> permission denied.
+    EXPECT_EQ(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+/**
+ * @tc.name: SA_IsStartInputTypePermitted_NotFocusedNotBound_ReturnsFalse
+ * @tc.desc: IsStartInputTypePermitted returns false when IsBundleNameValid, HasPermission, and IsFocused
+ *           are all false. Covers the final fallback return-false branch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_IsStartInputTypePermitted_NotFocusedNotBound_ReturnsFalse, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_IsStartInputTypePermitted_NotFocusedNotBound_ReturnsFalse TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    // All checks false.
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    InputTypeManager::GetInstance().isTypeCfgReady_ = false;
+
+    auto ret = imsa->StartInputType(userId, InputType::SECURITY_INPUT, false);
+    // All permission checks fail -> permission denied.
+    EXPECT_EQ(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+// ---------- F6: StartInputType early-return and non-SECURITY/STYLUS fallback ----------
+
+/**
+ * @tc.name: SA_StartInputType_SessionNull_ReturnsUserSessionNotFound
+ * @tc.desc: StartInputType returns ERROR_IMSA_USER_SESSION_NOT_FOUND when the user session is nullptr.
+ *           Covers the session == nullptr early-return branch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_SessionNull_ReturnsUserSessionNotFound, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_SessionNull_ReturnsUserSessionNotFound TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    // Do NOT create a user session for this userId.
+    UserSessionManager::GetInstance().userSessions_.erase(userId);
+
+    auto ret = imsa->StartInputType(userId, InputType::SECURITY_INPUT, false);
+    EXPECT_EQ(ret, ErrorCode::ERROR_IMSA_USER_SESSION_NOT_FOUND);
+}
+
+/**
+ * @tc.name: SA_StartInputType_NonSecurityFallback_ReturnsRet
+ * @tc.desc: StartInputType with a non-SECURITY/non-STYLUS type when GetImeByInputType fails returns the
+ *           original error code (not permission denied). Covers the "return ret" fallback branch for
+ *           non-SECURITY/non-STYLUS types.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_NonSecurityFallback_ReturnsRet, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_NonSecurityFallback_ReturnsRet TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    // Set isTypeCfgReady_ = true to prevent Init() from re-reading system config on device,
+    // then remove VOICE_INPUT from inputTypes_ so GetImeByInputType returns NOT_FOUND.
+    InputTypeManager::GetInstance().isTypeCfgReady_.store(true);
+    InputTypeManager::GetInstance().inputTypes_.erase(InputType::VOICE_INPUT);
+    // Use a type that is NOT SECURITY_INPUT or STYLUS_INPUT -> falls through to "return ret".
+    auto ret = imsa->StartInputType(userId, InputType::VOICE_INPUT, false);
+    // Should return the error from GetImeByInputType, not permission denied.
+    EXPECT_NE(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+// ---------- F7: IsStartInputTypePermitted remaining branch coverage ----------
+
+/**
+ * @tc.name: SA_IsStartInputTypePermitted_BundleNameValid_ReturnsTrue
+ * @tc.desc: IsStartInputTypePermitted returns true when IsBundleNameValid returns true.
+ *           Covers the IsBundleNameValid == true branch of IsStartInputTypePermitted.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_IsStartInputTypePermitted_BundleNameValid_ReturnsTrue, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_IsStartInputTypePermitted_BundleNameValid_ReturnsTrue TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    IdentityCheckerMock::SetBundleNameValid(true);
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    InputTypeManager::GetInstance().isTypeCfgReady_ = false;
+
+    auto ret = imsa->StartInputType(userId, InputType::SECURITY_INPUT, false);
+    // IsBundleNameValid true -> permission passed -> not permission denied.
+    EXPECT_NE(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+/**
+ * @tc.name: SA_IsStartInputTypePermitted_FocusedAndBound_ReturnsTrue
+ * @tc.desc: IsStartInputTypePermitted returns true when IsFocused is true and the session has a bound client
+ *           (IsBoundToClient returns true). Covers the IsFocused && IsBoundToClient -> true branch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_IsStartInputTypePermitted_FocusedAndBound_ReturnsTrue, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_IsStartInputTypePermitted_FocusedAndBound_ReturnsTrue TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    // IsFocused true; IsBundleNameValid and HasPermission false -> falls through to IsFocused && IsBoundToClient.
+    IdentityCheckerMock::SetFocused(true);
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    InputTypeManager::GetInstance().isTypeCfgReady_ = false;
+
+    // Set up a bound client in the session's clientGroupMap_ so IsBoundToClient returns true.
+    auto session = UserSessionManager::GetInstance().GetUserSession(userId);
+    ASSERT_NE(session, nullptr);
+    auto clientGroup = std::make_shared<ClientGroup>(DEFAULT_DISPLAY_ID, nullptr);
+    auto imc = InputMethodController::GetInstance();
+    clientGroup->SetCurrentClient(imc->clientInfo_.client);
+    session->clientGroupMap_[ImfCommonConst::DEFAULT_DISPLAY_GROUP_ID] = clientGroup;
+
+    auto ret = imsa->StartInputType(userId, InputType::SECURITY_INPUT, false);
+    // IsFocused true && IsBoundToClient true -> permission passed -> not permission denied.
+    EXPECT_NE(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    session->clientGroupMap_.clear();
+    TeardownSecurityImeEnv(userId);
+}
+
+// ---------- F8: StartInputType PTT type branch coverage ----------
+
+/**
+ * @tc.name: SA_StartInputType_PttType_GetImeByInputTypeSuccess
+ * @tc.desc: StartInputType with PUSH_TO_TALK_INPUT when GetImeByInputType succeeds uses isCheckPermission=false
+ *           in OnStartInputType (PTT-specific branch). Covers the isPttType == true path.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_PttType_GetImeByInputTypeSuccess, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_PttType_GetImeByInputTypeSuccess TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    // Configure a PTT ime so GetImeByInputType succeeds -> main path for PTT type.
+    InputTypeManager::GetInstance().isTypeCfgReady_ = true;
+    ImeIdentification pttIme { "com.example.pttime", "PttExt" };
+    InputTypeManager::GetInstance().inputTypes_.insert_or_assign(InputType::PUSH_TO_TALK_INPUT, pttIme);
+
+    auto ret = imsa->StartInputType(userId, InputType::PUSH_TO_TALK_INPUT, false);
+    // PTT type with GetImeByInputType success -> OnStartInputType with isCheckPermission=false.
+    // Should not return permission denied since the PTT path skips permission check.
+    EXPECT_NE(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    InputTypeManager::GetInstance().inputTypes_.erase(InputType::PUSH_TO_TALK_INPUT);
+    TeardownSecurityImeEnv(userId);
+}
+
+/**
+ * @tc.name: SA_StartInputType_PttType_SessionNull
+ * @tc.desc: StartInputType with PUSH_TO_TALK_INPUT when session is nullptr returns
+ *           ERROR_IMSA_USER_SESSION_NOT_FOUND. Covers the PTT-specific log branch + session null early return.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_PttType_SessionNull, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_PttType_SessionNull TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    // Do NOT create a user session for this userId.
+    UserSessionManager::GetInstance().userSessions_.erase(userId);
+
+    auto ret = imsa->StartInputType(userId, InputType::PUSH_TO_TALK_INPUT, false);
+    EXPECT_EQ(ret, ErrorCode::ERROR_IMSA_USER_SESSION_NOT_FOUND);
+}
+
+/**
+ * @tc.name: SA_StartInputType_PttType_GetImeByInputTypeFail
+ * @tc.desc: StartInputType with PUSH_TO_TALK_INPUT when GetImeByInputType fails returns the original error
+ *           code (not permission denied). Covers the PTT-specific log branch + non-SECURITY/STYLUS fallback.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_PttType_GetImeByInputTypeFail, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_PttType_GetImeByInputTypeFail TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    SetupSecurityImeEnv(userId, "com.example.defaultime", "InputAbilityExt");
+    // isTypeCfgReady_ = false -> GetImeByInputType fails for any type.
+    InputTypeManager::GetInstance().isTypeCfgReady_ = false;
+    // PTT type is NOT SECURITY_INPUT or STYLUS_INPUT -> falls through to "return ret".
+    auto ret = imsa->StartInputType(userId, InputType::PUSH_TO_TALK_INPUT, false);
+    // Should return the error from GetImeByInputType, not permission denied.
+    EXPECT_NE(ret, ErrorCode::ERROR_STATUS_PERMISSION_DENIED);
+
+    TeardownSecurityImeEnv(userId);
+}
+
+// ---------- F9: StartInputType IsSwitchingAllow false (exam mode) branch ----------
+
+/**
+ * @tc.name: SA_StartInputType_NonSecurityExamModeBlocked_ReturnsNoError
+ * @tc.desc: StartInputType with a non-SECURITY type when IsSwitchingAllow returns false (exam mode on,
+ *           third-party IME) returns NO_ERROR. Covers the type != SECURITY_INPUT && !IsSwitchingAllow branch.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_StartInputType_NonSecurityExamModeBlocked_ReturnsNoError, TestSize.Level0)
+{
+    IMSA_HILOGI("SA_StartInputType_NonSecurityExamModeBlocked_ReturnsNoError TEST START");
+    int32_t userId = 100;
+    sptr<InputMethodSystemAbility> imsa = new (std::nothrow) InputMethodSystemAbility();
+    ASSERT_NE(imsa, nullptr);
+    IdentityCheckerMock::ResetParam();
+    imsa->identityChecker_ = std::make_shared<IdentityCheckerMock>();
+    // Set up env with default ime = sys ime, but the input type maps to a third-party ime.
+    SetupSecurityImeEnv(userId, "com.example.sysime", "InputAbilityExt");
+    InputTypeManager::GetInstance().isTypeCfgReady_ = true;
+    ImeIdentification thirdPartyIme { "com.example.thirdparty", "sub1" };
+    InputTypeManager::GetInstance().inputTypes_.insert_or_assign(InputType::VOICE_INPUT, thirdPartyIme);
+    // Enable exam mode so IsSwitchingAllow returns false for non-sys IME.
+    bool origExamMode = ExamModeManager::GetInstance().IsExamMode();
+    ExamModeManager::GetInstance().SetExamMode(true);
+
+    auto ret = imsa->StartInputType(userId, InputType::VOICE_INPUT, false);
+    // type != SECURITY_INPUT && !IsSwitchingAllow -> returns NO_ERROR.
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+
+    // Cleanup.
+    ExamModeManager::GetInstance().SetExamMode(origExamMode);
+    InputTypeManager::GetInstance().inputTypes_.erase(InputType::VOICE_INPUT);
+    TeardownSecurityImeEnv(userId);
 }
 } // namespace MiscServices
 } // namespace OHOS

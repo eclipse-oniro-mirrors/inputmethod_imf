@@ -28,24 +28,24 @@
 #include "iinput_method_agent.h"
 #include "iinput_method_core.h"
 #include "iinput_method_system_ability.h"
+#include "ime_mirror_manager.h"
 #include "input_attribute.h"
 #include "input_control_channel_proxy.h"
 #include "input_data_channel_proxy.h"
+#include "input_data_channel_proxy_wrap.h"
 #include "input_method_engine_listener.h"
 #include "input_method_panel.h"
 #include "input_method_types.h"
 #include "input_method_utils.h"
 #include "input_status_info.h"
+#include "inputmethod_message_handler.h"
 #include "iremote_object.h"
-#include "keyboard_listener.h"
 #include "key_event_consumer_proxy.h"
-#include "text_input_client_listener.h"
+#include "keyboard_listener.h"
 #include "msg_handler_callback_interface.h"
 #include "private_command_interface.h"
 #include "system_cmd_channel_proxy.h"
-#include "inputmethod_message_handler.h"
-#include "input_data_channel_proxy_wrap.h"
-#include "ime_mirror_manager.h"
+#include "text_input_client_listener.h"
 
 namespace OHOS {
 namespace MiscServices {
@@ -98,6 +98,7 @@ public:
     bool IsEnable(uint64_t displayId);
     bool IsCallbackRegistered(const std::string &type);
     bool IsSystemApp();
+    bool IsCalledByBoundClient(int32_t callingPid) const;
     InputType GetInputType();
     int32_t ExitCurrentInputType();
     int32_t IsPanelShown(const PanelInfo &panelInfo, bool &isShown);
@@ -115,8 +116,8 @@ public:
     int32_t SetPreviewTextWithStyle(const std::string &text, const Range &range, const PreviewTextStyleInner &style,
         const AsyncIpcCallBack &callback = nullptr);
     int32_t FinishTextPreview(const AsyncIpcCallBack &callback = nullptr);
-    int32_t NotifyPanelStatus(bool isUseParameterFlag = false, PanelFlag panelFlag = FLG_FIXED,
-        bool isCheckFuncButton = false);
+    int32_t NotifyPanelStatus(
+        bool isUseParameterFlag = false, PanelFlag panelFlag = FLG_FIXED, bool isCheckFuncButton = false);
     InputAttribute GetInputAttribute();
     void OnSetInputType(InputType inputType, uint64_t displayId);
     int32_t SendMessage(const ArrayBuffer &arrayBuffer);
@@ -157,6 +158,7 @@ public:
     int32_t GetSoftKeyboardInfo(BoundImeInfo &imeInfo);
     int32_t OnPttLongPress();
     void OnPttGestureCancelled();
+
 private:
     enum class PttSpaceTrackingState : uint8_t {
         IDLE = 0,
@@ -170,7 +172,7 @@ private:
     std::mutex dataChannelLock_;
     sptr<IRemoteObject> dataChannelObject_ = nullptr;
     std::shared_ptr<InputDataChannelProxyWrap> dataChannelProxyWrap_ = nullptr;
-    sptr<InputDeathRecipient> dataChannelDeathRecipient_{ nullptr };
+    sptr<InputDeathRecipient> dataChannelDeathRecipient_ { nullptr };
 
     std::mutex systemCmdChannelLock_;
     sptr<SystemCmdChannelProxy> systemCmdChannelProxy_ = nullptr;
@@ -249,7 +251,7 @@ private:
 
     ConcurrentMap<PanelType, std::shared_ptr<InputMethodPanel>> panels_ {};
     std::atomic_bool isBound_ { false };
-    std::atomic_bool isProxyIme_{ false };
+    std::atomic_bool isProxyIme_ { false };
     std::atomic_bool isInAppIme_{ false };
     std::atomic<PttSpaceTrackingState> pttSpaceTrackingState_ { PttSpaceTrackingState::IDLE };
 
@@ -270,7 +272,7 @@ private:
     std::recursive_mutex keyboardCmdLock_;
     int32_t cmdId_ = 0;
     std::mutex attachOptionsLock_;
-    AttachOptions attachOptions_;  // isShowKeyboard not be maintained at present
+    AttachOptions attachOptions_; // isShowKeyboard not be maintained at present
 
     std::mutex inputTypeLock_;
     InputType inputType_ = InputType::NONE;
@@ -285,6 +287,7 @@ private:
 
     std::mutex bindClientInfoLock_;
     HiSysEventClientInfo bindClientInfo_;
+    std::atomic<int32_t> boundClientPid_ { -1 };
     bool isInputStartNotified_ = false;
     ImeMirrorManager imeMirrorMgr_;
 
@@ -292,11 +295,11 @@ private:
     std::vector<std::unordered_map<std::string, PrivateDataValue>> privateCommandData_;
 
     std::mutex sysPanelStatusLock_;
-    SysPanelStatus sysPanelStatus_ { InputType::NONE, 0, 0, 0 } ;
-    
+    SysPanelStatus sysPanelStatus_ { InputType::NONE, 0, 0, 0 };
+
     std::mutex isSysPanelSupportMutex_;
     std::atomic<int32_t> isSysPanelSupport_ = 0;
-    
+
     bool IsDisplayChanged(uint64_t oldDisplayId, uint64_t newDisplayId);
     std::function<void(Rosen::DisplayId displayId)> configurationUpdate_;
 };

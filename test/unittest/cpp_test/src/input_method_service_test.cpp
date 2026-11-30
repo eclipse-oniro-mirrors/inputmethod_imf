@@ -24,27 +24,27 @@
 #include <thread>
 #include <vector>
 
-#include "global.h"
-#include "im_common_event_manager.h"
-#include "input_manager.h"
-#include "input_method_controller.h"
-#include "key_event.h"
-#include "key_event_util.h"
-#include "pointer_event.h"
 #include "full_ime_info_manager.h"
-#include "ime_info_inquirer.h"
-#include "input_method_system_ability.h"
+#include "global.h"
 #include "identity_checker_impl.h"
 #include "identity_checker_mock.h"
-#include "user_session_manager.h"
-#include "peruser_session.h"
-#include "input_method_core_service_impl.h"
-#include "input_method_agent_service_impl.h"
+#include "im_common_event_manager.h"
+#include "ime_info_inquirer.h"
 #include "input_client_service_impl.h"
+#include "input_manager.h"
+#include "input_method_agent_service_impl.h"
+#include "input_method_controller.h"
+#include "input_method_core_service_impl.h"
+#include "input_method_system_ability.h"
 #include "input_type_manager.h"
 #include "ipc_skeleton.h"
-#include "window_adapter.h"
+#include "key_event.h"
+#include "key_event_util.h"
+#include "peruser_session.h"
+#include "pointer_event.h"
 #include "tdd_util.h"
+#include "user_session_manager.h"
+#include "window_adapter.h"
 #include "scene_board_judgement.h"
 #include "ime_enabled_info_manager.h"
 #include "exam_mode_manager.h"
@@ -754,7 +754,7 @@ HWTEST_F(InputMethodServiceTest, ShowInputInner_StylusActivation_StartSuccess_00
     clientInfo->isNotifyInputStart = false;
     clientGroup->mapClients_[nullptr] = clientInfo;
 
-    ImeIdentification stylusIme{ "stylusBundle", "stylusSub" };
+    ImeIdentification stylusIme { "stylusBundle", "stylusSub" };
     InputTypeManager::GetInstance().inputTypes_.insert_or_assign(InputType::STYLUS_INPUT, stylusIme);
     InputTypeManager::GetInstance().Set(true, stylusIme);
 
@@ -777,9 +777,18 @@ HWTEST_F(InputMethodServiceTest, ShowInputInner_StylusActivation_StartFailed_003
     InputMethodSystemAbility imsa;
     IdentityCheckerMock::ResetParam();
     IdentityCheckerMock::SetFocused(true);
+    IdentityCheckerMock::SetBundleNameValid(true);
     imsa.identityChecker_ = std::make_shared<IdentityCheckerMock>();
 
     int32_t userId = TddUtil::GetCurrentUserId();
+    ImeInfoInquirer::GetInstance().systemConfig_.defaultInputMethod = "com.example.defaultime/InputAbilityExt";
+    FullImeInfo fullImeInfo;
+    fullImeInfo.prop.name = "com.example.defaultime";
+    fullImeInfo.prop.id = "InputAbilityExt";
+    SubProperty subProp;
+    subProp.id = "InputAbilityExt";
+    fullImeInfo.subProps.push_back(subProp);
+    FullImeInfoManager::GetInstance().fullImeInfos_[userId].push_back(fullImeInfo);
     auto session = std::make_shared<PerUserSession>(userId, nullptr);
     UserSessionManager::GetInstance().userSessions_[userId] = session;
 
@@ -802,6 +811,8 @@ HWTEST_F(InputMethodServiceTest, ShowInputInner_StylusActivation_StartFailed_003
 
     InputTypeManager::GetInstance().Set(false);
     UserSessionManager::GetInstance().userSessions_.clear();
+    FullImeInfoManager::GetInstance().fullImeInfos_.erase(userId);
+    ImeInfoInquirer::GetInstance().systemConfig_.defaultInputMethod.clear();
 }
 
 /**
@@ -824,7 +835,7 @@ HWTEST_F(InputMethodServiceTest, ShowInputInner_NotStylus_ExitStylusIme_004, Tes
     sptr<IInputClient> client = new (std::nothrow) InputClientServiceImpl();
     ASSERT_NE(client, nullptr);
 
-    ImeIdentification stylusIme{ "stylusBundle", "stylusSub" };
+    ImeIdentification stylusIme { "stylusBundle", "stylusSub" };
     InputTypeManager::GetInstance().inputTypes_.insert_or_assign(InputType::STYLUS_INPUT, stylusIme);
     InputTypeManager::GetInstance().Set(true, stylusIme);
 
