@@ -44,7 +44,7 @@ napi_value JsInputMethod::InjectText(napi_env env, napi_callback_info info)
         PARAM_CHECK_RETURN(env, JsUtils::GetValue(env, argv[0], ctxt->text) == napi_ok, "text type must be string!",
             TYPE_NONE, napi_generic_failure);
         PARAM_CHECK_RETURN(env, ctxt->text.size() <= ImfCommonConst::MAX_INJECT_TEXT_SIZE,
-            "text is out of range!", TYPE_NONE, napi_generic_failure);
+            "text length must not exceed 512 bytes!", TYPE_NONE, napi_generic_failure);
         return napi_ok;
     };
     auto exec = [ctxt](AsyncCall::Context *ctx) {
@@ -58,7 +58,7 @@ napi_value JsInputMethod::InjectText(napi_env env, napi_callback_info info)
         ctxt->SetState(napi_ok);
     };
     ctxt->SetAction(std::move(input));
-    // 2 means JsAPI:injectText has 2 params at most, including the optional callback.
+    // 1 means JsAPI:injectText has 1 param at most, including the optional callback.
     AsyncCall asyncCall(env, info, ctxt, 1);
     return asyncCall.Call(env, exec, "injectText");
 }
@@ -73,8 +73,8 @@ napi_value JsInputMethod::InjectTextSync(napi_env env, napi_callback_info info)
     std::string text;
     PARAM_CHECK_RETURN(env, JsUtils::GetValue(env, argv[0], text) == napi_ok, "text type must be string!", TYPE_NONE,
         JsUtil::Const::Null(env));
-    PARAM_CHECK_RETURN(env, text.size() <= ImfCommonConst::MAX_INJECT_TEXT_SIZE, "text is out of range!",
-        TYPE_NONE, JsUtil::Const::Null(env));
+    PARAM_CHECK_RETURN(env, text.size() <= ImfCommonConst::MAX_INJECT_TEXT_SIZE,
+        "text length must not exceed 512 bytes!", TYPE_NONE, JsUtil::Const::Null(env));
     auto instance = InputMethodController::GetInstance();
     int32_t ret = instance == nullptr ? ErrorCode::ERROR_IMSA_NULLPTR : instance->ExecTextInteraction(text);
     if (ret != ErrorCode::NO_ERROR) {
@@ -89,6 +89,8 @@ napi_value JsInputMethod::Init(napi_env env, napi_value exports)
     napi_property_descriptor descriptor[] = {
         DECLARE_NAPI_FUNCTION("injectText", InjectText),
         DECLARE_NAPI_FUNCTION("injectTextSync", InjectTextSync),
+        DECLARE_NAPI_FUNCTION("injectTextWithWindowId", InjectTextWithWindowId),
+        DECLARE_NAPI_FUNCTION("injectTextWithWindowIdSync", InjectTextWithWindowIdSync),
         DECLARE_NAPI_FUNCTION("switchInputMethod", SwitchInputMethod),
         DECLARE_NAPI_FUNCTION("getCurrentInputMethod", GetCurrentInputMethod),
         DECLARE_NAPI_FUNCTION("getCurrentInputMethodSubtype", GetCurrentInputMethodSubtype),
@@ -125,6 +127,64 @@ napi_value JsInputMethod::GetJsUnderlineStyleProperty(napi_env env)
     IMF_CALL(napi_set_named_property(env, underlineStyle, "WAVY", wavy));
     IMF_CALL(napi_set_named_property(env, underlineStyle, "DASHED", dashed));
     return underlineStyle;
+}
+
+napi_value JsInputMethod::InjectTextWithWindowId(napi_env env, napi_callback_info info)
+{
+    InputMethodSyncTrace tracer("JsInputMethod_InjectTextWithWindowId");
+    auto ctxt = std::make_shared<InjectTextContext>();
+    auto input = [ctxt](napi_env env, size_t argc, napi_value *argv, napi_value self) -> napi_status {
+        PARAM_CHECK_RETURN(env, argc > 1, "at least two parameters are required!", TYPE_NONE, napi_generic_failure);
+        PARAM_CHECK_RETURN(env, JsUtils::GetValue(env, argv[0], ctxt->windowId) == napi_ok,
+            "windowId type must be number!", TYPE_NONE, napi_generic_failure);
+        PARAM_CHECK_RETURN(
+            env, ctxt->windowId >= 0, "windowId must not be less than 0!", TYPE_NONE, napi_generic_failure);
+        PARAM_CHECK_RETURN(env, JsUtils::GetValue(env, argv[1], ctxt->text) == napi_ok, "text type must be string!",
+            TYPE_NONE, napi_generic_failure);
+        PARAM_CHECK_RETURN(env, ctxt->text.size() <= ImfCommonConst::MAX_INJECT_TEXT_SIZE,
+            "text length must not exceed 512 bytes!", TYPE_NONE, napi_generic_failure);
+        return napi_ok;
+    };
+    auto exec = [ctxt](AsyncCall::Context *ctx) {
+        int32_t ret = ErrorCode::ERROR_IMSA_NULLPTR;
+        auto instance = InputMethodController::GetInstance();
+        if (instance != nullptr) {
+            ret = instance->InjectText(static_cast<uint32_t>(ctxt->windowId), ctxt->text);
+        }
+        ctxt->SetErrorCode(ret);
+        CHECK_RETURN_VOID(ret == ErrorCode::NO_ERROR, "failed to inject text!");
+        ctxt->SetState(napi_ok);
+    };
+    ctxt->SetAction(std::move(input));
+    // 2 means JsAPI:injectText has 2 param at most.
+    AsyncCall asyncCall(env, info, ctxt, 2);
+    return asyncCall.Call(env, exec, "injectTextWithWindowId");
+}
+
+napi_value JsInputMethod::InjectTextWithWindowIdSync(napi_env env, napi_callback_info info)
+{
+    InputMethodSyncTrace tracer("JsInputMethod_InjectTextWithWindowIdSync");
+    size_t argc = 2;
+    napi_value argv[2] = { nullptr };
+    IMF_CALL(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
+    PARAM_CHECK_RETURN(env, argc > 1, "at least two parameters are required!", TYPE_NONE, JsUtil::Const::Null(env));
+    int32_t windowId = 0;
+    PARAM_CHECK_RETURN(env, JsUtils::GetValue(env, argv[0], windowId) == napi_ok, "windowId type must be number!",
+        TYPE_NONE, JsUtil::Const::Null(env));
+    PARAM_CHECK_RETURN(env, windowId >= 0, "windowId must not be less than 0!", TYPE_NONE, JsUtil::Const::Null(env));
+    std::string text;
+    PARAM_CHECK_RETURN(env, JsUtils::GetValue(env, argv[1], text) == napi_ok, "text type must be string!", TYPE_NONE,
+        JsUtil::Const::Null(env));
+    PARAM_CHECK_RETURN(env, text.size() <= ImfCommonConst::MAX_INJECT_TEXT_SIZE,
+        "text length must not exceed 512 bytes!", TYPE_NONE, JsUtil::Const::Null(env));
+    auto instance = InputMethodController::GetInstance();
+    int32_t ret = instance == nullptr ? ErrorCode::ERROR_IMSA_NULLPTR
+                                      : instance->InjectText(static_cast<uint32_t>(windowId), text);
+    if (ret != ErrorCode::NO_ERROR) {
+        JsUtils::ThrowException(env, JsUtils::Convert(ret), "failed to inject text!", TYPE_NONE);
+        return JsUtil::Const::Null(env);
+    }
+    return JsUtil::Const::Undefined(env);
 }
 
 napi_status JsInputMethod::GetInputMethodProperty(napi_env env, napi_value argv,

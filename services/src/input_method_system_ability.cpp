@@ -59,6 +59,9 @@
 #include "imf_hook_manager.h"
 #include "imf_module_manager.h"
 #include "input_method_tools.h"
+#ifdef IMF_INJECT_TEXT_ENABLE
+#include "background_edit_handler.h"
+#endif
 #include "window_adapter.h"
 #include "os_account_manager.h"
 #ifdef IMF_INJECT_TEXT_ENABLE
@@ -532,6 +535,18 @@ void InputMethodSystemAbility::InitServiceHandler()
  * Initialization of Input method management service
  * \n It's called after the service starts, before any transaction.
  */
+int32_t InputMethodSystemAbility::AttachBackgroundOrReject(
+    int32_t userId, uint32_t windowId, pid_t pid, const sptr<IInputClient> &client)
+{
+#ifdef IMF_INJECT_TEXT_ENABLE
+    auto ret = BackgroundEditHandler::GetInstance().AttachBackground(userId, windowId, pid, client);
+    if (ret == ErrorCode::NO_ERROR) {
+        return ret;
+    }
+#endif
+    return ErrorCode::ERROR_CLIENT_NOT_FOCUSED;
+}
+
 void InputMethodSystemAbility::Initialize()
 {
     IMSA_HILOGI("InputMethodSystemAbility::Initialize.");
@@ -539,6 +554,9 @@ void InputMethodSystemAbility::Initialize()
     workThreadHandler = std::thread([this] { this->WorkThread(); });
     identityChecker_ = std::make_shared<IdentityCheckerImpl>();
     UserSessionManager::GetInstance().SetEventHandler(serviceHandler_);
+#ifdef IMF_INJECT_TEXT_ENABLE
+    BackgroundEditHandler::SetEventHandler(serviceHandler_);
+#endif
     UserSessionManager::GetInstance().AddUserSession(ImfCommonConst::START_USER_ID);
     SetupImeUsageCallbacks(ImfCommonConst::START_USER_ID);
     IMSA_HILOGI("start get scene board enable status");
@@ -746,6 +764,9 @@ ErrCode InputMethodSystemAbility::ReleaseInput(
         IMSA_HILOGE("%{public}d session is nullptr!", userId);
         return ErrorCode::ERROR_NULL_POINTER;
     }
+#ifdef IMF_INJECT_TEXT_ENABLE
+    BackgroundEditHandler::GetInstance().HandleReleaseInput(userId, IPCSkeleton::GetCallingPid());
+#endif
     return session->OnReleaseInput(client, sessionId, clientSessionId);
 }
 
@@ -817,8 +838,11 @@ int32_t InputMethodSystemAbility::StartInputInner(InputClientInfo &inputClientIn
     auto checkRet =
         IsFocusedOrBroker(pid, tokenId, userId, inputClientInfo.config.windowId, inputClientInfo.config.abilityToken);
     if (!checkRet.first) {
-        return ErrorCode::ERROR_CLIENT_NOT_FOCUSED;
+        return AttachBackgroundOrReject(userId, inputClientInfo.config.windowId, pid, inputClientInfo.client);
     }
+#ifdef IMF_INJECT_TEXT_ENABLE
+    BackgroundEditHandler::GetInstance().HandleAttach(userId, IPCSkeleton::GetCallingPid());
+#endif
     auto session = UserSessionManager::GetInstance().GetUserSession(userId);
     if (session == nullptr) {
         IMSA_HILOGE("%{public}d session is nullptr!", userId);
@@ -1051,6 +1075,9 @@ ErrCode InputMethodSystemAbility::RequestHideInput(uint32_t windowId, uint64_t d
             return ErrorCode::NO_ERROR;
         }
     }
+#ifdef IMF_INJECT_TEXT_ENABLE
+    BackgroundEditHandler::GetInstance().HandleRequestHideInput(outputUserId, pid, windowId);
+#endif
     return session->OnRequestHideInput(
         WindowAdapter::GetDisplayIdWithCorrect(windowId, displayId, outputUserId), callerBundleName);
 }
@@ -2171,6 +2198,19 @@ ErrCode InputMethodSystemAbility::IsKeyboardCallingProcess(
     return ERR_OK;
 }
 
+ErrCode InputMethodSystemAbility::IsTriggerAttach(bool &resultValue)
+{
+#ifdef IMF_INJECT_TEXT_ENABLE
+    auto pid = IPCSkeleton::GetCallingPid();
+    auto userId = GetCallingUserId();
+    resultValue = BackgroundEditHandler::GetInstance().IsTriggerAttach(userId, pid);
+    IMSA_HILOGI("IsTriggerAttach, userId: %{public}d, pid: %{public}d, result: %{public}d", userId, pid, resultValue);
+#else
+    resultValue = false;
+#endif
+    return ERR_OK;
+}
+
 ErrCode InputMethodSystemAbility::IsDefaultImeSet(bool& resultValue, int32_t userId)
 {
     int32_t outputUserId;
@@ -3074,6 +3114,22 @@ bool InputMethodSystemAbility::InitWindowDisplayChangedMonitor(int32_t userId)
     return true;
 }
 
+bool InputMethodSystemAbility::InitWindowVisibilityChangedMonitor(int32_t userId)
+{
+    IMSA_HILOGD("enter.");
+    auto initFunc = [userId]() {
+        return WindowAdapter::GetInstance().RegisterVisibilityChangedListener(userId);
+    };
+    auto ret = initFunc();
+    if (ret != ErrorCode::NO_ERROR) {
+        if (serviceHandler_ != nullptr) {
+            serviceHandler_->PostTask(initFunc, WMS_RETRY_INTERVAL);
+        }
+        return false;
+    }
+    return true;
+}
+
 bool InputMethodSystemAbility::InitDisplayGroupMonitor(int32_t userId)
 {
     auto ret = WindowAdapter::GetInstance().RegisterAllGroupInfoChangedListener(userId);
@@ -3401,6 +3457,8 @@ bool InputMethodSystemAbility::InitWindowMonitors(int32_t userId)
     IMSA_HILOGI("user %{public}d InitWmsConnectionMonitor isSuccess: %{public}d", userId, ret);
     ret = InitWindowDisplayChangedMonitor(userId);
     IMSA_HILOGI("user %{public}d InitWindowDisplayChangedMonitor isSuccess: %{public}d", userId, ret);
+    ret = InitWindowVisibilityChangedMonitor(userId);
+    IMSA_HILOGI("user %{public}d InitWindowVisibilityChangedMonitor isSuccess: %{public}d", userId, ret);
     return ret;
 }
 
@@ -4386,6 +4444,46 @@ int32_t InputMethodSystemAbility::ExecTextInteraction(const std::string &text)
     }
 #endif
     return ret;
+}
+
+ErrCode InputMethodSystemAbility::InjectText(uint32_t windowId, const std::string &text)
+{
+#ifdef IMF_INJECT_TEXT_ENABLE
+    if (identityChecker_ == nullptr) {
+        IMSA_HILOGE("identityChecker_ is nullptr!");
+        return ErrorCode::ERROR_NULL_POINTER;
+    }
+    auto uid = IPCSkeleton::GetCallingUid();
+    auto pid = IPCSkeleton::GetCallingPid();
+    auto tokenId = IPCSkeleton::GetCallingTokenID();
+
+    if (text.size() > ImfCommonConst::MAX_INJECT_TEXT_SIZE) {
+        IMSA_HILOGE("text size exceeds the limit.");
+        return ErrorCode::ERROR_PARAMETER_CHECK_FAILED;
+    }
+    bool controlGranted = identityChecker_->HasPermission(tokenId, std::string(PERMISSION_CONTROL_DEVICE));
+    bool hasPermission = controlGranted ||
+        identityChecker_->HasPermission(tokenId, std::string(PERMISSION_OPERATE_TEXT_ACROSS_APPLICATION));
+    if (!hasPermission) {
+        IMSA_HILOGE("permission denied.");
+        return ErrorCode::ERROR_STATUS_PERMISSION_DENIED;
+    }
+    IMSA_HILOGD("uid/pid:%{public}d/%{public}d, windowId:%{public}u", uid, pid, windowId);
+    auto userId = GetCallingUserId();
+    auto session = UserSessionManager::GetInstance().GetUserSession(userId);
+    if (session == nullptr) {
+        IMSA_HILOGE("%{public}d session is nullptr!", userId);
+        return ErrorCode::ERROR_IMSA_USER_SESSION_NOT_FOUND;
+    }
+    auto ret = session->InjectText(windowId, text);
+    if (ret == ErrorCode::NO_ERROR) {
+        const char *usedPermission =
+            controlGranted ? PERMISSION_CONTROL_DEVICE : PERMISSION_OPERATE_TEXT_ACROSS_APPLICATION;
+        Security::AccessToken::PrivacyKit::AddPermissionUsedRecord(tokenId, usedPermission, 1, 0);
+    }
+    return ret;
+#endif
+    return ErrorCode::ERROR_DEVICE_UNSUPPORTED;
 }
 } // namespace MiscServices
 } // namespace OHOS

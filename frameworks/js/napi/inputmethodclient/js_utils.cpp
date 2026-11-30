@@ -71,6 +71,9 @@ const std::map<int32_t, std::string> JsUtils::ERROR_CODE_CONVERT_MESSAGE_MAP = {
     { EXCEPTION_NOT_FOCUSED, "the caller is not a focused application." },
     { EXCEPTION_IME_EXTENSION_NOT_ALLOWED, "the input method extension is not allowed." },
     { EXCEPTION_INPUT_TYPE_NOT_SUPPORTED, "the input type is not supported." },
+    { EXCEPTION_WINDOW_NOT_EXIST, "the specified window does not exist." },
+    { EXCEPTION_WINDOW_NOT_SUPPORT_OPERATION, "the specified window does not support this operation.\
+        Possible causes: multiple windows exist in the same application process." },
 };
 
 const std::map<int32_t, std::string> JsUtils::PARAMETER_TYPE = {

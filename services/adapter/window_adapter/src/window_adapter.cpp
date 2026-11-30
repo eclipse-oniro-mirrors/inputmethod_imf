@@ -15,6 +15,9 @@
 
 #include "window_adapter.h"
 
+#ifdef IMF_INJECT_TEXT_ENABLE
+#include "background_edit_handler.h"
+#endif
 #include <chrono>
 #include <cinttypes>
 #include <ranges>
@@ -169,6 +172,31 @@ uint64_t WindowAdapter::GetDisplayIdByPid(int64_t callingPid, int32_t userId)
 #else
     IMSA_HILOGI("capability not supported");
     return DEFAULT_DISPLAY_ID;
+#endif
+}
+
+bool WindowAdapter::GetWindowInfosByPid(
+    int64_t pid, int32_t userId, std::vector<sptr<OHOS::Rosen::WindowInfo>> &windowInfos)
+{
+#ifdef SCENE_BOARD_ENABLE
+    std::vector<sptr<WindowInfo>> allWindowInfos;
+    if (!ListWindowInfo(allWindowInfos, userId)) {
+        return false;
+    }
+    for (const auto &windowInfo : allWindowInfos) {
+        if (windowInfo != nullptr && windowInfo->windowMetaInfo.pid == pid) {
+            windowInfos.push_back(windowInfo);
+        }
+    }
+    if (windowInfos.empty()) {
+        IMSA_HILOGE("not found window info with pid: %{public}" PRId64 ", userId: %{public}d", pid, userId);
+        return false;
+    }
+    IMSA_HILOGD("found window infos with pid: %{public}" PRId64 ", userId: %{public}d", pid, userId);
+    return true;
+#else
+    IMSA_HILOGE("capability not supported");
+    return false;
 #endif
 }
 
@@ -452,6 +480,62 @@ int32_t WindowAdapter::RegisterWindowDisplayIdChangedListener(const WindowDispla
 #endif
 }
 
+int32_t WindowAdapter::RegisterVisibilityChangedListener(int32_t userId)
+{
+#ifdef SCENE_BOARD_ENABLE
+    sptr<IVisibilityChangedListener> listener = new (std::nothrow) WindowVisibilityChangedListenerImpl();
+    if (listener == nullptr) {
+        IMSA_HILOGE("failed to create listener");
+        return ErrorCode::ERROR_IMSA_MALLOC_FAILED;
+    }
+    auto wmErr = WindowManagerLite::GetInstance(userId).RegisterVisibilityChangedListener(listener);
+    IMSA_HILOGI("register VisibilityChangedListener ret: %{public}d", wmErr);
+    if (wmErr != WMError::WM_OK) {
+        return ErrorCode::ERROR_WINDOW_MANAGER;
+    }
+    return ErrorCode::NO_ERROR;
+#else
+    return ErrorCode::NO_ERROR;
+#endif
+}
+
+int32_t WindowAdapter::IsMultiWindowApp(uint32_t windowId, int32_t userId, bool &isMultiWindow)
+{
+    isMultiWindow = false;
+#ifdef SCENE_BOARD_ENABLE
+    std::vector<sptr<WindowInfo>> windowInfos;
+    if (!ListWindowInfo(windowInfos, userId)) {
+        IMSA_HILOGE("failed to list window info, userId: %{public}d", userId);
+        return ErrorCode::ERROR_WINDOW_MANAGER;
+    }
+    int64_t pid = -1;
+    int32_t count = 0;
+    for (const auto &info : windowInfos) {
+        if (info == nullptr || info->windowMetaInfo.windowId < 0) {
+            continue;
+        }
+        if (static_cast<uint32_t>(info->windowMetaInfo.windowId) == windowId) {
+            pid = info->windowMetaInfo.pid;
+        }
+    }
+    if (pid <= 0) {
+        IMSA_HILOGE("window not found, windowId: %{public}u", windowId);
+        return ErrorCode::ERROR_WINDOW_MANAGER;
+    }
+    for (const auto &info : windowInfos) {
+        if (info != nullptr && info->windowMetaInfo.pid == pid) {
+            count++;
+        }
+    }
+    isMultiWindow = count > 1;
+    IMSA_HILOGD("windowId: %{public}u, pid: %{public}" PRId64 ", count: %{public}d, isMultiWindow: %{public}d",
+        windowId, pid, count, isMultiWindow);
+    return ErrorCode::NO_ERROR;
+#else
+    return ErrorCode::ERROR_WINDOW_MANAGER;
+#endif
+}
+
 void WindowAdapter::WindowDisplayChangedListenerImpl::OnWindowInfoChanged(const WindowInfoList &windowInfoList)
 {
 #ifdef SCENE_BOARD_ENABLE
@@ -486,6 +570,21 @@ void WindowAdapter::WindowDisplayChangedListenerImpl::OnWindowInfoChanged(const 
             handler_(userId, windowId, displayId);
         }
     }
+#endif
+}
+
+void WindowAdapter::WindowVisibilityChangedListenerImpl::OnWindowVisibilityChanged(
+    const std::vector<sptr<OHOS::Rosen::WindowVisibilityInfo>> &windowVisibilityInfo)
+{
+#ifdef SCENE_BOARD_ENABLE
+    if (windowVisibilityInfo.empty()) {
+        return;
+    }
+    auto userId = OsAccountAdapter::GetOsAccountLocalIdFromUid(IPCSkeleton::GetCallingUid());
+    IMSA_HILOGD("user:%{public}d visibility changed size:%{public}zu.", userId, windowVisibilityInfo.size());
+#ifdef IMF_INJECT_TEXT_ENABLE
+    BackgroundEditHandler::GetInstance().OnWindowVisibilityChanged(userId, windowVisibilityInfo);
+#endif
 #endif
 }
 } // namespace MiscServices

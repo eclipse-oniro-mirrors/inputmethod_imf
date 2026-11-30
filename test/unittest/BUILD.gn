@@ -85,6 +85,9 @@ group("unittest") {
       "cpp_test:SystemCmdChannelServiceImplTest",
       "cpp_test:OhosImfToolTest",
       "cpp_test:ImeSystemChannelNewTest",
+      "cpp_test:BackgroundClientManagerTest",
+      "cpp_test:BackgroundEditHandlerTest",
+      "cpp_test:BackgroundEditControllerTest",
     ]
     if (target_platform == "phone") {
       deps += [

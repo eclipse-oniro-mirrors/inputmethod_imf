@@ -2844,25 +2844,25 @@ HWTEST_F(InputMethodControllerCapiTest, NativeMessageHandler_DestroyDuringMessag
 
 HWTEST_F(InputMethodControllerCapiTest, InjectText_ParametersAndBytes, TestSize.Level0)
 {
-    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_)).Times(0);
+    EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(_)).Times(0);
     EXPECT_EQ(OH_InputMethodController_InjectText(nullptr, 0), IME_ERR_PARAMCHECK);
     EXPECT_EQ(OH_InputMethodController_InjectText("a", 513), IME_ERR_PARAMCHECK);
     Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
     for (const auto &text : { std::string(), std::string("a"), std::string(512, 'a'),
         std::string("a\0b", 3), std::string("\xff", 1) }) {
 #ifdef IMF_INJECT_TEXT_ENABLE
-        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(text)).WillOnce(Return(ErrorCode::NO_ERROR));
+        EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(text)).WillOnce(Return(ErrorCode::NO_ERROR));
         EXPECT_EQ(OH_InputMethodController_InjectText(text.data(), text.size()), IME_ERR_OK);
 #else
         // Without IMF_INJECT_TEXT_ENABLE the controller short-circuits to
         // ERROR_DEVICE_UNSUPPORTED (83) before the proxy is ever reached.
-        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_)).Times(0);
+        EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(_)).Times(0);
         EXPECT_EQ(OH_InputMethodController_InjectText(text.data(), text.size()), IME_ERR_UNSUPPORTED);
 #endif
         Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
     }
 #ifdef IMF_INJECT_TEXT_ENABLE
-    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(std::string("a"))).WillOnce(Return(ErrorCode::NO_ERROR));
+    EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(std::string("a"))).WillOnce(Return(ErrorCode::NO_ERROR));
     EXPECT_EQ(OH_InputMethodController_InjectText("abc", 1), IME_ERR_OK);
 #endif
     Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
@@ -2881,7 +2881,7 @@ HWTEST_F(InputMethodControllerCapiTest, InjectText_ErrorMapping, TestSize.Level0
         { ErrorCode::ERROR_PARAMETER_CHECK_FAILED, IME_ERR_PARAMCHECK },
     };
     for (const auto &[internal, expected] : errors) {
-        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(std::string())).WillOnce(Return(internal));
+        EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(std::string())).WillOnce(Return(internal));
         EXPECT_EQ(OH_InputMethodController_InjectText("", 0), expected);
         Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
     }
@@ -2889,8 +2889,71 @@ HWTEST_F(InputMethodControllerCapiTest, InjectText_ErrorMapping, TestSize.Level0
     // Every input short-circuits to ERROR_DEVICE_UNSUPPORTED, mapped to
     // IME_ERR_UNSUPPORTED; the proxy is never invoked, so no error mapping
     // can be exercised in this build config.
-    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_)).Times(0);
+    EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(_)).Times(0);
     EXPECT_EQ(OH_InputMethodController_InjectText("", 0), IME_ERR_UNSUPPORTED);
+#endif
+    Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+}
+
+HWTEST_F(InputMethodControllerCapiTest, InjectTextWithWindowId_ParamCheck, TestSize.Level0)
+{
+    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_, _)).Times(0);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(-1, "test", 4), IME_ERR_PARAMCHECK);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(100, nullptr, 4), IME_ERR_PARAMCHECK);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(100, "test", 513), IME_ERR_PARAMCHECK);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(-1, nullptr, 513), IME_ERR_PARAMCHECK);
+    Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+}
+
+HWTEST_F(InputMethodControllerCapiTest, InjectTextWithWindowId_ParametersAndBytes, TestSize.Level0)
+{
+    constexpr int32_t windowId = 100;
+    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_, _)).Times(0);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, "a", 513), IME_ERR_PARAMCHECK);
+    Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+    for (const auto &text : { std::string(), std::string("a"), std::string(512, 'a'),
+        std::string("a\0b", 3), std::string("\xff", 1) }) {
+#ifdef IMF_INJECT_TEXT_ENABLE
+        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(static_cast<uint32_t>(windowId), text))
+            .WillOnce(Return(ErrorCode::NO_ERROR));
+        EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, text.data(), text.size()), IME_ERR_OK);
+#else
+        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_, _)).Times(0);
+        EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, text.data(), text.size()),
+            IME_ERR_UNSUPPORTED);
+#endif
+        Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+    }
+#ifdef IMF_INJECT_TEXT_ENABLE
+    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(static_cast<uint32_t>(windowId), std::string("a")))
+        .WillOnce(Return(ErrorCode::NO_ERROR));
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, "abc", 1), IME_ERR_OK);
+#endif
+    Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+}
+
+HWTEST_F(InputMethodControllerCapiTest, InjectTextWithWindowId_ErrorMapping, TestSize.Level0)
+{
+    constexpr int32_t windowId = 100;
+#ifdef IMF_INJECT_TEXT_ENABLE
+    const std::pair<int32_t, InputMethod_ErrorCode> errors[] = {
+        { ErrorCode::ERROR_STATUS_PERMISSION_DENIED, IME_ERR_PERMISSION_DENIED },
+        { ErrorCode::ERROR_DEVICE_UNSUPPORTED, IME_ERR_UNSUPPORTED },
+        { ErrorCode::ERROR_CLIENT_NOT_FOUND, IME_ERR_IMCLIENT },
+        { ErrorCode::ERROR_REMOTE_CLIENT_DIED, IME_ERR_IMCLIENT },
+        { ErrorCode::ERROR_SERVICE_START_FAILED, IME_ERR_IMMS },
+        { ErrorCode::ERROR_IMSA_USER_SESSION_NOT_FOUND, IME_ERR_IMMS },
+        { ErrorCode::ERROR_PARAMETER_CHECK_FAILED, IME_ERR_PARAMCHECK },
+    };
+    for (const auto &[internal, expected] : errors) {
+        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(static_cast<uint32_t>(windowId), std::string()))
+            .WillOnce(Return(internal));
+        EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, "", 0), expected);
+        Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+    }
+#else
+    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_, _)).Times(0);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, "", 0), IME_ERR_UNSUPPORTED);
 #endif
     Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
 }

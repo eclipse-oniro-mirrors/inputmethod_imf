@@ -47,6 +47,7 @@ public:
     std::shared_ptr<InputClientInfo> GetCurrentClientInfoBoundRealIme();
     std::shared_ptr<InputClientInfo> GetCurrentClientInfo();
     std::shared_ptr<InputClientInfo> GetClientBoundImeByWindowId(uint32_t windowId);
+    std::shared_ptr<InputClientInfo> GetCurrentClientInfoByWindowId(uint32_t windowId);
     int64_t GetCurrentClientPid();
     int64_t GetInactiveClientPid();
 

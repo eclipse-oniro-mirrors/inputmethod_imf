@@ -122,7 +122,9 @@ public:
     int32_t GetCallingUserId();
     int32_t GetCallingUserId(int32_t &outputUserId, int32_t inputUserId = -1);
     int32_t ExecTextInteraction(const std::string &text) override;
+    ErrCode InjectText(uint32_t windowId, const std::string &text) override;
     ErrCode NotifyImeModalWindowStateChanged(const std::string &bundleName, int32_t state) override;
+    ErrCode IsTriggerAttach(bool &resultValue) override;
 
 protected:
     void OnStart() override;
@@ -133,6 +135,7 @@ protected:
 private:
     int32_t Init();
     void Initialize();
+    int32_t AttachBackgroundOrReject(int32_t userId, uint32_t windowId, pid_t pid, const sptr<IInputClient> &client);
 
     std::thread workThreadHandler; /*!< thread handler of the WorkThread */
     std::shared_ptr<PerUserSession> GetSessionFromMsg(const Message *msg);
@@ -208,6 +211,7 @@ private:
     void SubscribeAppMgrService();
     bool InitWmsConnectionMonitor(int32_t userId);
     bool InitWindowDisplayChangedMonitor(int32_t userId);
+    bool InitWindowVisibilityChangedMonitor(int32_t userId);
     bool InitDisplayGroupMonitor(int32_t userId);
     bool InitWindowMonitors(int32_t userId);
     void RemoveWindowMonitors(int32_t userId);

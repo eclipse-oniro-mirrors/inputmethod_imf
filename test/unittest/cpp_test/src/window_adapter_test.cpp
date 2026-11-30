@@ -21,6 +21,7 @@
 #include <functional>
 #include <memory>
 
+#include "background_client_manager.h"
 #include "global.h"
 #include "tdd_util.h"
 
@@ -270,6 +271,51 @@ HWTEST_F(WindowAdapterTest, WindowAdapter_GetFocusedWindowInfo, TestSize.Level0)
     auto info = WindowAdapter::GetFocusedWindowInfo(DEFAULT_DISPLAY_ID, WindowAdapterTest::userId_);
     EXPECT_EQ(info, nullptr);
 #endif
+}
+
+HWTEST_F(WindowAdapterTest, IsMultiWindowApp_001, TestSize.Level0)
+{
+    bool isMultiWindow = true;
+    WindowAdapter::IsMultiWindowApp(9999, WindowAdapterTest::userId_, isMultiWindow);
+    EXPECT_FALSE(isMultiWindow);
+}
+
+HWTEST_F(WindowAdapterTest, GetWindowInfosByPid_001, TestSize.Level0)
+{
+    std::vector<sptr<OHOS::Rosen::WindowInfo>> windowInfos;
+    auto ret = WindowAdapter::GetWindowInfosByPid(9999, WindowAdapterTest::userId_, windowInfos);
+    EXPECT_FALSE(ret);
+    EXPECT_TRUE(windowInfos.empty());
+}
+
+HWTEST_F(WindowAdapterTest, IsMultiWindowApp_WindowNotFound_001, TestSize.Level0)
+{
+    bool isMultiWindow = true;
+    WindowAdapter::IsMultiWindowApp(9999, WindowAdapterTest::userId_, isMultiWindow);
+    EXPECT_FALSE(isMultiWindow);
+}
+
+HWTEST_F(WindowAdapterTest, OnWindowVisibilityChanged_Empty_001, TestSize.Level0)
+{
+#ifdef SCENE_BOARD_ENABLE
+    WindowAdapter::WindowVisibilityChangedListenerImpl listener;
+    std::vector<sptr<OHOS::Rosen::WindowVisibilityInfo>> emptyInfo;
+    listener.OnWindowVisibilityChanged(emptyInfo);
+#endif
+    auto client = BackgroundClientManager::GetInstance().GetClient(WindowAdapterTest::userId_, 9999);
+    EXPECT_EQ(client, nullptr);
+}
+
+HWTEST_F(WindowAdapterTest, OnWindowVisibilityChanged_NullInfo_001, TestSize.Level0)
+{
+#ifdef SCENE_BOARD_ENABLE
+    WindowAdapter::WindowVisibilityChangedListenerImpl listener;
+    std::vector<sptr<OHOS::Rosen::WindowVisibilityInfo>> infos;
+    infos.push_back(nullptr);
+    listener.OnWindowVisibilityChanged(infos);
+#endif
+    auto client = BackgroundClientManager::GetInstance().GetClient(WindowAdapterTest::userId_, 9999);
+    EXPECT_EQ(client, nullptr);
 }
 } // namespace MiscServices
 } // namespace OHOS
