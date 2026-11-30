@@ -56,6 +56,7 @@ struct SwitchInputMethodContext : public AsyncCall::Context {
 
 struct InjectTextContext : public AsyncCall::Context {
     std::string text;
+    int32_t windowId{ 0 };
     InjectTextContext() : Context(nullptr, nullptr){};
     InjectTextContext(InputAction input, OutputAction output) : Context(std::move(input), std::move(output)){};
     
@@ -75,7 +76,9 @@ public:
     ~JsInputMethod() = default;
     static napi_value Init(napi_env env, napi_value exports);
     static napi_value InjectText(napi_env env, napi_callback_info info);
+    static napi_value InjectTextWithWindowId(napi_env env, napi_callback_info info);
     static napi_value InjectTextSync(napi_env env, napi_callback_info info);
+    static napi_value InjectTextWithWindowIdSync(napi_env env, napi_callback_info info);
     static napi_value SwitchInputMethod(napi_env env, napi_callback_info info);
     static napi_value SwitchCurrentInputMethodSubtype(napi_env env, napi_callback_info info);
     static napi_value SwitchCurrentInputMethodAndSubtype(napi_env env, napi_callback_info info);

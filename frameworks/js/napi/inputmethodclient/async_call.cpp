@@ -39,6 +39,10 @@ AsyncCall::AsyncCall(napi_env env, napi_callback_info info, std::shared_ptr<Cont
         return;
     }
     context_.reset(asyncContext);
+    if (context_ == nullptr) {
+        IMSA_HILOGE("context_ is nullptr");
+        return;
+    }
     context_->ctx = std::move(context);
     context_->env = env;
     size_t argc = ARGC_MAX;

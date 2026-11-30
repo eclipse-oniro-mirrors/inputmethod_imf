@@ -50,6 +50,7 @@ constexpr uint64_t TEST_DISPLAY_ID = 0;
 constexpr uint64_t TEST_DISPLAY_GROUP_ID = 0;
 constexpr pid_t TEST_PID = 1234;
 constexpr pid_t TEST_UID = 5678;
+constexpr uint32_t TEST_WINDOW_ID = 100;
 
 class PttImeStateManager : public ImeStateManager {
 public:
@@ -2904,6 +2905,44 @@ HWTEST_F(PerUserSessionTest, testGetCurrentClientInfoByPid_002, TestSize.Level0)
     EXPECT_NE(c2, nullptr);
     EXPECT_EQ(c2->pid, TEST_PID);
     auto [g3, c3] = session_->GetCurrentClientInfoByPid(TEST_PID + 999);
+    EXPECT_EQ(g3, nullptr);
+    EXPECT_EQ(c3, nullptr);
+}
+
+/**
+ * @tc.name: testGetCurrentClientInfoByWindowId_001
+ * @tc.desc: PerUserSession::GetCurrentClientInfoByWindowId returns nulls when no client group exists
+ * @tc.type: FUNC
+ */
+HWTEST_F(PerUserSessionTest, testGetCurrentClientInfoByWindowId_001, TestSize.Level0)
+{
+    auto [group, clientInfo] = session_->GetCurrentClientInfoByWindowId(TEST_WINDOW_ID);
+    EXPECT_EQ(group, nullptr);
+    EXPECT_EQ(clientInfo, nullptr);
+}
+
+/**
+ * @tc.name: testGetCurrentClientInfoByWindowId_002
+ * @tc.desc: PerUserSession::GetCurrentClientInfoByWindowId skips null group, no current client, match/mismatch windowId
+ * @tc.type: FUNC
+ */
+HWTEST_F(PerUserSessionTest, testGetCurrentClientInfoByWindowId_002, TestSize.Level0)
+{
+    session_->clientGroupMap_[TEST_DISPLAY_GROUP_ID + 1] = nullptr;
+    auto info = MakeClientInfo(TEST_PID);
+    info.state = ClientState::ACTIVE;
+    info.config.inputAttribute.windowId = TEST_WINDOW_ID;
+    ASSERT_EQ(session_->OnPrepareInput(info), ErrorCode::NO_ERROR);
+    auto group = session_->GetClientGroupByGroupId(TEST_DISPLAY_GROUP_ID);
+    ASSERT_NE(group, nullptr);
+    auto [g1, c1] = session_->GetCurrentClientInfoByWindowId(TEST_WINDOW_ID);
+    EXPECT_EQ(c1, nullptr);
+    group->SetCurrentClient(info.client);
+    auto [g2, c2] = session_->GetCurrentClientInfoByWindowId(TEST_WINDOW_ID);
+    EXPECT_EQ(g2, group);
+    EXPECT_NE(c2, nullptr);
+    EXPECT_EQ(c2->config.inputAttribute.windowId, TEST_WINDOW_ID);
+    auto [g3, c3] = session_->GetCurrentClientInfoByWindowId(TEST_WINDOW_ID + 999);
     EXPECT_EQ(g3, nullptr);
     EXPECT_EQ(c3, nullptr);
 }

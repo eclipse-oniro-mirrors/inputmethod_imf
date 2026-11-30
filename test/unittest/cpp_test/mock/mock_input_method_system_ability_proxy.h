@@ -38,7 +38,8 @@ public:
     MOCK_METHOD0(UnbindImeMirror, int32_t());
     MOCK_METHOD1(RequestSystemInputCapability, int32_t(int32_t));
     MOCK_METHOD2(GetCurrentInputMethod, int32_t(int32_t, Property &));
-    MOCK_METHOD1(InjectText, int32_t(const std::string &));
+    MOCK_METHOD1(ExecTextInteraction, int32_t(const std::string &));
+    MOCK_METHOD2(InjectText, int32_t(uint32_t, const std::string &));
 };
 } // namespace MiscServices
 } // namespace OHOS

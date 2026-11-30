@@ -37,4 +37,6 @@ interface OHOS.MiscServices.IInputClient {
     void GetCurrentCursorInfo([out] CursorInfoInner cursorInfo);
     void OnExecTextInteraction([in] String text);
     void StartPttSpaceKeyEventBlock();
+    [oneway] void TriggerAttach();
+    [oneway] void DetachBackground([in] boolean isNotifyKeyboardStatus);
 }

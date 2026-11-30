@@ -298,15 +298,19 @@ bool JsProxyKeyboardDelegate::OnDealKeyEvent(
         return false;
     }
     IMSA_HILOGD("run in.");
-    bool isFirst = true;
+    uint32_t validCount = 0;
+    for (const auto &cb : keyEventCallbacks) {
+        if (cb != nullptr && cb->jsHandler_ != nullptr) {
+            validCount++;
+        }
+    }
+    auto state = std::make_shared<ConsumeState>(validCount);
     for (const auto &cb : keyEventCallbacks) {
         if (cb == nullptr || cb->jsHandler_ == nullptr) {
             continue;
         }
-        bool consumeOwner = isFirst;
-        isFirst = false;
-        auto task = [cb, keyEvent, cbId, channelObject, consumeOwner]() {
-            DealKeyEvent(keyEvent, cb, cbId, channelObject, consumeOwner);
+        auto task = [cb, keyEvent, cbId, channelObject, state]() {
+            DealKeyEvent(keyEvent, cb, cbId, channelObject, state);
         };
         cb->jsHandler_->PostTask(task, "OnDealKeyEvent", 0, AppExecFwk::EventQueue::Priority::VIP);
     }
@@ -315,7 +319,7 @@ bool JsProxyKeyboardDelegate::OnDealKeyEvent(
 
 void JsProxyKeyboardDelegate::DealKeyEvent(const std::shared_ptr<MMI::KeyEvent> &keyEvent,
     const std::shared_ptr<JSCallbackObject> &callback, uint64_t cbId, const sptr<IRemoteObject> &channelObject,
-    bool consumeOwner)
+    std::shared_ptr<ConsumeState> state)
 {
     auto getKeyEventProperty = [keyEvent](napi_env env, napi_value *args, uint8_t argc) -> bool {
         if (argc == 0) {
@@ -331,18 +335,21 @@ void JsProxyKeyboardDelegate::DealKeyEvent(const std::shared_ptr<MMI::KeyEvent> 
     };
     bool consumeResult = false;
     JsCallbackHandler::Traverse({ callback }, { 1, getKeyEventProperty }, consumeResult);
-    if (!consumeOwner) {
-        return;
+    if (consumeResult) {
+        state->anyConsumed.store(true);
     }
-    if (!consumeResult) {
-        if (keyEvent != nullptr && keyEvent->GetKeyAction() == MMI::KeyEvent::KEY_ACTION_DOWN) {
-            IMSA_HILOGW("keyEvent is not consumed by ime");
+    if (state->pending.fetch_sub(1) == 1) {
+        bool finalResult = state->anyConsumed.load();
+        if (!finalResult) {
+            if (keyEvent != nullptr && keyEvent->GetKeyAction() == MMI::KeyEvent::KEY_ACTION_DOWN) {
+                IMSA_HILOGW("keyEvent is not consumed by ime");
+            }
+            finalResult = InputMethodAbility::GetInstance().HandleUnconsumedKey(keyEvent);
         }
-        consumeResult = InputMethodAbility::GetInstance().HandleUnconsumedKey(keyEvent);
-    }
-    auto ret = InputMethodAbility::GetInstance().HandleKeyEventResult(cbId, consumeResult, channelObject);
-    if (ret != ErrorCode::NO_ERROR) {
-        IMSA_HILOGE("handle keyEvent failed:%{public}d", ret);
+        auto ret = InputMethodAbility::GetInstance().HandleKeyEventResult(cbId, finalResult, channelObject);
+        if (ret != ErrorCode::NO_ERROR) {
+            IMSA_HILOGE("handle keyEvent failed:%{public}d", ret);
+        }
     }
 }
 } // namespace MiscServices

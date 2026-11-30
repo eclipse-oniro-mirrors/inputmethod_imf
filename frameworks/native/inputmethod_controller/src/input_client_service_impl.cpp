@@ -145,5 +145,27 @@ ErrCode InputClientServiceImpl::StartPttSpaceKeyEventBlock()
     }
     return instance->StartPttSpaceKeyEventBlock() ? ERR_OK : ErrorCode::ERROR_BAD_PARAMETERS;
 }
+
+ErrCode InputClientServiceImpl::TriggerAttach()
+{
+    auto instance = InputMethodController::GetInstance();
+    if (instance == nullptr) {
+        IMSA_HILOGW("failed to get InputMethodController instance.");
+        return ErrorCode::ERROR_NULL_POINTER;
+    }
+    instance->TriggerAttach();
+    return ERR_OK;
+}
+
+ErrCode InputClientServiceImpl::DetachBackground(bool isNotifyKeyboardStatus)
+{
+    auto instance = InputMethodController::GetInstance();
+    if (instance == nullptr) {
+        IMSA_HILOGW("failed to get InputMethodController instance.");
+        return ErrorCode::ERROR_NULL_POINTER;
+    }
+    instance->DetachBackground(isNotifyKeyboardStatus);
+    return ERR_OK;
+}
 }  // namespace MiscServices
 }  // namespace OHOS

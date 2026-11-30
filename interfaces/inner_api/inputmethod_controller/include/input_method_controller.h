@@ -1202,8 +1202,10 @@ public:
      * @return Returns 0 for success, others for failure.
      */
     IMF_API int32_t ExecTextInteraction(const std::string &text);
+    IMF_API int32_t InjectText(uint32_t windowId, const std::string &text);
 
     int32_t OnExecTextInteraction(const std::string &text);
+    void NotifyAttachReady();
 
 private:
     friend class InputMethodQueries;
@@ -1254,6 +1256,10 @@ private:
     bool HandlePttSpaceKeyEventBlock(
         std::shared_ptr<MMI::KeyEvent> &keyEvent, const KeyEventCallback &callback);
     bool StartPttSpaceKeyEventBlock();
+    void TriggerAttach();
+    void DetachBackground(bool isNotifyKeyboardStatus);
+    void WaitForAttachReady();
+    std::shared_ptr<IInputMethodAgent> GetAgentWithTriggerAttach();
     void ResetPttSpaceKeyEventState();
     void LogPttSpaceKeyEventBlockState(const char *stage) const;
     std::shared_ptr<MsgHandlerCallbackInterface> GetMsgHandlerCallback();
@@ -1365,6 +1371,10 @@ private:
 
     std::recursive_mutex clientInfoLock_;
     InputClientInfo clientInfo_;
+    std::condition_variable attachCv_;
+    std::mutex attachMutex_;
+    std::atomic_bool attachReady_{ false };
+    static constexpr int32_t ATTACH_TIMEOUT_MS = 200;
 
     static constexpr int CURSOR_DIRECTION_BASE_VALUE = 2011;
     std::atomic_bool isDiedRestoreListen_{ false };

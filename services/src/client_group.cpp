@@ -237,6 +237,18 @@ std::shared_ptr<InputClientInfo> ClientGroup::GetClientBoundImeByWindowId(uint32
     return iter->second;
 }
 
+std::shared_ptr<InputClientInfo> ClientGroup::GetCurrentClientInfoByWindowId(uint32_t windowId)
+{
+    auto clientInfo = GetCurrentClientInfo();
+    if (clientInfo == nullptr) {
+        return nullptr;
+    }
+    if (clientInfo->config.inputAttribute.windowId == windowId) {
+        return clientInfo;
+    }
+    return nullptr;
+}
+
 std::shared_ptr<InputClientInfo> ClientGroup::GetCurrentClientInfo()
 {
     auto client = GetCurrentClient();

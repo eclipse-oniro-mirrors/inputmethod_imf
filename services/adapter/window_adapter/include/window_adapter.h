@@ -47,6 +47,8 @@ public:
     static uint64_t GetDisplayIdWithCorrect(int32_t windowId, uint64_t displayId, int32_t userId);
     static uint64_t GetDisplayIdByToken(sptr<IRemoteObject> abilityToken, int32_t userId);
     static bool ListWindowInfo(std::vector<sptr<OHOS::Rosen::WindowInfo>> &windowInfos, int32_t userId);
+    static bool GetWindowInfosByPid(
+        int64_t pid, int32_t userId, std::vector<sptr<OHOS::Rosen::WindowInfo>> &windowInfos);
     static int32_t GetAllFocusWindowInfos(std::vector<Rosen::FocusChangeInfo> &focusWindowInfos, int32_t userId);
     // Query the WindowMetaInfo of the currently focused window on the given display.
     // Returns nullptr if not found. The returned sptr is only valid during the caller's scope.
@@ -60,6 +62,8 @@ public:
     void OnDisplayGroupInfoChanged(uint64_t displayId, uint64_t displayGroupId, bool isAdd, int32_t userId);
     int32_t RegisterAllGroupInfoChangedListener(int32_t userId);
     int32_t RegisterWindowDisplayIdChangedListener(const WindowDisplayChangeHandler &handler, int32_t userId);
+    int32_t RegisterVisibilityChangedListener(int32_t userId);
+    static int32_t IsMultiWindowApp(uint32_t windowId, int32_t userId, bool &isMultiWindow);
 
     int32_t GetDisplayGroupIdWithRetry(uint64_t displayId, int32_t userId, uint64_t &displayGroupId);
 
@@ -71,6 +75,14 @@ public:
 
     private:
         WindowDisplayChangeHandler handler_;
+    };
+
+    class WindowVisibilityChangedListenerImpl : public OHOS::Rosen::IVisibilityChangedListener {
+    public:
+        WindowVisibilityChangedListenerImpl() = default;
+        ~WindowVisibilityChangedListenerImpl() = default;
+        void OnWindowVisibilityChanged(
+            const std::vector<sptr<OHOS::Rosen::WindowVisibilityInfo>> &windowVisibilityInfo) override;
     };
 
     class AllGroupInfoChangedListenerImpl : public OHOS::Rosen::IAllGroupInfoChangedListener {

@@ -75,6 +75,34 @@ extern "C" {
 InputMethod_ErrorCode OH_InputMethodController_InjectText(const char *text, uint32_t textLen);
 
 /**
+ * @brief Inject text into the editing target associated with the specified window.
+ *
+ * This function is intended for scenarios where the caller needs to inject text
+ * into a editing target identified by windowId.
+ *
+ * @permission ohos.permission.CONTROL_DEVICE or ohos.permission.OPERATE_TEXT_ACROSS_APPLICATION
+ * @param windowId Required window identifier of the editing target to inject text into.
+ * @param text Required non-null pointer to UTF-8 text, with at least textLen readable bytes.
+ *     The caller owns the buffer and must keep it valid until this function returns, then may release it.
+ * @param textLen Required byte length, from 0 to 512, excluding a trailing terminator. No default value.
+ * @return Returns a sending result from {@link InputMethod_ErrorCode}.
+ *     <br>{@link IME_ERR_OK} (0) - request sent successfully, without editing completion confirmation.
+ *     <br>{@link IME_ERR_PARAMCHECK} (401) - text is null or textLen exceeds 512.
+ *     <br>{@link IME_ERR_PERMISSION_DENIED} (201) - neither required permission is granted.
+ *     <br>{@link IME_ERR_UNSUPPORTED} (801) - device not supported.
+ *     <br>{@link IME_ERR_IMCLIENT} (12800003) - no valid focused and bound target, or target invalidated.
+ *     <br>{@link IME_ERR_EDITABLE} (12800016) - target is not editable.
+ *     <br>{@link IME_ERR_IMMS} (12800008) - service unavailable or request sending failed.
+ *     <br>{@link IME_ERR_WINDOW_NOT_EXIST} (12800030) - the specified window does not exist.
+ *     <br>{@link IME_ERR_WINDOW_NOT_SUPPORT_OPERATION} (12800031) - the specified window does not support
+ *         this operation. Possible cause: multiple windows exist in the same application process.
+ * @syscap SystemCapability.MiscServices.InputMethodFramework
+ * @since 26.1.0
+ */
+InputMethod_ErrorCode OH_InputMethodController_InjectTextWithWindowId(
+    int32_t windowId, const char *text, uint32_t textLen);
+
+/**
  * @brief Attach application to the input method service.
  *
  * Serialize Controller and InputMethodProxy operations. A concurrent or callback-reentrant C session

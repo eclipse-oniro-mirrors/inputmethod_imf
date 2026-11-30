@@ -35,11 +35,28 @@ namespace {
 void InjectTextSync(string_view text)
 {
     if (text.size() > ImfCommonConst::MAX_INJECT_TEXT_SIZE) {
-        taihe::set_business_error(EXCEPTION_PARAMCHECK, "Text exceeds 512 bytes.");
+        taihe::set_business_error(EXCEPTION_PARAMCHECK, "text length must not exceed 512 bytes!");
         return;
     }
     const std::string content(text.data(), text.size());
     const int32_t code = InputMethodImpl::InjectText(content);
+    if (code != 0) {
+        taihe::set_business_error(JsUtils::Convert(code), JsUtils::ToMessage(JsUtils::Convert(code)));
+    }
+}
+
+void InjectTextWithWindowIdSync(int32_t windowId, string_view text)
+{
+    if (windowId < 0) {
+        taihe::set_business_error(EXCEPTION_PARAMCHECK, "windowId must not be less than 0!");
+        return;
+    }
+    if (text.size() > ImfCommonConst::MAX_INJECT_TEXT_SIZE) {
+        taihe::set_business_error(EXCEPTION_PARAMCHECK, "text length must not exceed 512 bytes!");
+        return;
+    }
+    const std::string content(text.data(), text.size());
+    const int32_t code = InputMethodImpl::InjectTextWithWindowId(windowId, content);
     if (code != 0) {
         taihe::set_business_error(JsUtils::Convert(code), JsUtils::ToMessage(JsUtils::Convert(code)));
     }
@@ -345,6 +362,7 @@ void OffAttachmentDidFail(taihe::optional_view<taihe::callback<void(AttachFailur
 
 TH_EXPORT_CPP_API_GetSetting(GetSetting);
 TH_EXPORT_CPP_API_InjectTextSync(InjectTextSync);
+TH_EXPORT_CPP_API_InjectTextWithWindowIdSync(InjectTextWithWindowIdSync);
 TH_EXPORT_CPP_API_GetController(GetController);
 TH_EXPORT_CPP_API_GetDefaultInputMethod(GetDefaultInputMethod);
 TH_EXPORT_CPP_API_GetDefaultInputMethodByUserId(GetDefaultInputMethodByUserId);
