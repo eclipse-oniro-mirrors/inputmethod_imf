@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 #include "inputmethod_controller_capi_test.h"
+
+#include <memory>
 #include <thread>
 
 #include "global.h"
@@ -1149,6 +1151,8 @@ static void CheckTextEditorCallbackAccessors(InputMethod_TextEditorProxy *proxy,
     check(OH_TextEditorProxy_SetReceivePrivateCommandFunc, OH_TextEditorProxy_GetReceivePrivateCommandFunc,
         ReceivePrivateCommandFunc);
     check(OH_TextEditorProxy_SetSetPreviewTextFunc, OH_TextEditorProxy_GetSetPreviewTextFunc, SetPreviewTextFunc);
+    check(OH_InputMethod_TextEditorProxy_SetSetPreviewTextWithStyleFunc,
+        OH_InputMethod_TextEditorProxy_GetSetPreviewTextWithStyleFunc, SetPreviewTextWithStyleFunc);
     check(OH_TextEditorProxy_SetFinishTextPreviewFunc, OH_TextEditorProxy_GetFinishTextPreviewFunc,
         FinishTextPreviewFunc);
     EXPECT_EQ(expected, OH_TextEditorProxy_SetCallbackInMainThread(proxy, true));
@@ -1163,6 +1167,9 @@ HWTEST_F(InputMethodControllerCapiTest, TextEditorCallbacks_RoundTrip, TestSize.
 {
     auto proxy = OH_TextEditorProxy_Create();
     ASSERT_NE(nullptr, proxy);
+    auto callback = SetPreviewTextWithStyleFunc;
+    EXPECT_EQ(IME_ERR_OK, OH_InputMethod_TextEditorProxy_GetSetPreviewTextWithStyleFunc(proxy, &callback));
+    EXPECT_EQ(nullptr, callback);
     CheckTextEditorCallbackAccessors(proxy, IME_ERR_OK);
     OH_TextEditorProxy_Destroy(proxy);
 }
@@ -2157,6 +2164,47 @@ HWTEST_F(InputMethodControllerCapiTest, Attach_CancelWhenEditorDestroyedInCallba
     EXPECT_EQ(IME_ERR_OK, OH_InputMethodController_Detach(result));
 }
 
+HWTEST_F(InputMethodControllerCapiTest, InputMethodProxy_RejectCallsAfterAttachedEditorIsDestroyed, TestSize.Level0)
+{
+    std::unique_ptr<InputMethod_TextEditorProxy, decltype(&OH_TextEditorProxy_Destroy)> editor(
+        OH_TextEditorProxy_Create(), OH_TextEditorProxy_Destroy);
+    ASSERT_NE(nullptr, editor);
+    ConstructTextEditorProxy(editor.get());
+    auto editorLease = TextEditorProxyManager::GetInstance().GetWeak(editor.get()).lock();
+    ASSERT_NE(nullptr, editorLease);
+
+    InputMethod_InputMethodProxy *proxy = nullptr;
+    ASSERT_EQ(IME_ERR_OK, OH_InputMethodController_Attach(editor.get(), attachOptions_, &proxy));
+    EXPECT_CALL(*systemAbilityProxyMock_, ShowCurrentInputDeprecated(_, _)).WillOnce(Return(ErrorCode::NO_ERROR));
+    EXPECT_EQ(IME_ERR_OK, OH_InputMethodProxy_ShowKeyboard(proxy));
+
+    editor.reset();
+    EXPECT_EQ(IME_ERR_DETACHED, OH_InputMethodProxy_ShowKeyboard(proxy));
+    EXPECT_CALL(*systemAbilityProxyMock_, ReleaseInput(_, _, _)).WillOnce(Return(ErrorCode::NO_ERROR));
+    EXPECT_EQ(IME_ERR_OK, OH_InputMethodController_Detach(proxy));
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr()));
+}
+
+HWTEST_F(InputMethodControllerCapiTest, Attach_AllowsDetachAfterEditorIsDestroyedInStartInput, TestSize.Level0)
+{
+    std::unique_ptr<InputMethod_TextEditorProxy, decltype(&OH_TextEditorProxy_Destroy)> editor(
+        OH_TextEditorProxy_Create(), OH_TextEditorProxy_Destroy);
+    ASSERT_NE(nullptr, editor);
+    ConstructTextEditorProxy(editor.get());
+    EXPECT_CALL(*systemAbilityProxyMock_, StartInput(_, _, _)).WillOnce(InvokeWithoutArgs([&editor]() {
+        editor.reset();
+        return ErrorCode::NO_ERROR;
+    }));
+
+    InputMethod_InputMethodProxy *proxy = nullptr;
+    EXPECT_EQ(IME_ERR_OK, OH_InputMethodController_Attach(editor.get(), attachOptions_, &proxy));
+    EXPECT_CALL(*systemAbilityProxyMock_, ShowCurrentInputDeprecated(_, _)).Times(0);
+    EXPECT_EQ(IME_ERR_DETACHED, OH_InputMethodProxy_ShowKeyboard(proxy));
+    EXPECT_CALL(*systemAbilityProxyMock_, ReleaseInput(_, _, _)).WillOnce(Return(ErrorCode::NO_ERROR));
+    EXPECT_EQ(IME_ERR_OK, OH_InputMethodController_Detach(proxy));
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr()));
+}
+
 /**
  * @tc.name: InputMethodProxy_RejectRetiredValueHandles
  * @tc.desc: An attached proxy rejects invalid value and callback handles before native dispatch.
@@ -2796,25 +2844,25 @@ HWTEST_F(InputMethodControllerCapiTest, NativeMessageHandler_DestroyDuringMessag
 
 HWTEST_F(InputMethodControllerCapiTest, InjectText_ParametersAndBytes, TestSize.Level0)
 {
-    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_)).Times(0);
+    EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(_)).Times(0);
     EXPECT_EQ(OH_InputMethodController_InjectText(nullptr, 0), IME_ERR_PARAMCHECK);
     EXPECT_EQ(OH_InputMethodController_InjectText("a", 513), IME_ERR_PARAMCHECK);
     Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
     for (const auto &text : { std::string(), std::string("a"), std::string(512, 'a'),
         std::string("a\0b", 3), std::string("\xff", 1) }) {
 #ifdef IMF_INJECT_TEXT_ENABLE
-        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(text)).WillOnce(Return(ErrorCode::NO_ERROR));
+        EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(text)).WillOnce(Return(ErrorCode::NO_ERROR));
         EXPECT_EQ(OH_InputMethodController_InjectText(text.data(), text.size()), IME_ERR_OK);
 #else
         // Without IMF_INJECT_TEXT_ENABLE the controller short-circuits to
         // ERROR_DEVICE_UNSUPPORTED (83) before the proxy is ever reached.
-        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_)).Times(0);
+        EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(_)).Times(0);
         EXPECT_EQ(OH_InputMethodController_InjectText(text.data(), text.size()), IME_ERR_UNSUPPORTED);
 #endif
         Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
     }
 #ifdef IMF_INJECT_TEXT_ENABLE
-    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(std::string("a"))).WillOnce(Return(ErrorCode::NO_ERROR));
+    EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(std::string("a"))).WillOnce(Return(ErrorCode::NO_ERROR));
     EXPECT_EQ(OH_InputMethodController_InjectText("abc", 1), IME_ERR_OK);
 #endif
     Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
@@ -2833,7 +2881,7 @@ HWTEST_F(InputMethodControllerCapiTest, InjectText_ErrorMapping, TestSize.Level0
         { ErrorCode::ERROR_PARAMETER_CHECK_FAILED, IME_ERR_PARAMCHECK },
     };
     for (const auto &[internal, expected] : errors) {
-        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(std::string())).WillOnce(Return(internal));
+        EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(std::string())).WillOnce(Return(internal));
         EXPECT_EQ(OH_InputMethodController_InjectText("", 0), expected);
         Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
     }
@@ -2841,8 +2889,71 @@ HWTEST_F(InputMethodControllerCapiTest, InjectText_ErrorMapping, TestSize.Level0
     // Every input short-circuits to ERROR_DEVICE_UNSUPPORTED, mapped to
     // IME_ERR_UNSUPPORTED; the proxy is never invoked, so no error mapping
     // can be exercised in this build config.
-    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_)).Times(0);
+    EXPECT_CALL(*systemAbilityProxyMock_, ExecTextInteraction(_)).Times(0);
     EXPECT_EQ(OH_InputMethodController_InjectText("", 0), IME_ERR_UNSUPPORTED);
+#endif
+    Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+}
+
+HWTEST_F(InputMethodControllerCapiTest, InjectTextWithWindowId_ParamCheck, TestSize.Level0)
+{
+    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_, _)).Times(0);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(-1, "test", 4), IME_ERR_PARAMCHECK);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(100, nullptr, 4), IME_ERR_PARAMCHECK);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(100, "test", 513), IME_ERR_PARAMCHECK);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(-1, nullptr, 513), IME_ERR_PARAMCHECK);
+    Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+}
+
+HWTEST_F(InputMethodControllerCapiTest, InjectTextWithWindowId_ParametersAndBytes, TestSize.Level0)
+{
+    constexpr int32_t windowId = 100;
+    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_, _)).Times(0);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, "a", 513), IME_ERR_PARAMCHECK);
+    Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+    for (const auto &text : { std::string(), std::string("a"), std::string(512, 'a'),
+        std::string("a\0b", 3), std::string("\xff", 1) }) {
+#ifdef IMF_INJECT_TEXT_ENABLE
+        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(static_cast<uint32_t>(windowId), text))
+            .WillOnce(Return(ErrorCode::NO_ERROR));
+        EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, text.data(), text.size()), IME_ERR_OK);
+#else
+        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_, _)).Times(0);
+        EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, text.data(), text.size()),
+            IME_ERR_UNSUPPORTED);
+#endif
+        Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+    }
+#ifdef IMF_INJECT_TEXT_ENABLE
+    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(static_cast<uint32_t>(windowId), std::string("a")))
+        .WillOnce(Return(ErrorCode::NO_ERROR));
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, "abc", 1), IME_ERR_OK);
+#endif
+    Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+}
+
+HWTEST_F(InputMethodControllerCapiTest, InjectTextWithWindowId_ErrorMapping, TestSize.Level0)
+{
+    constexpr int32_t windowId = 100;
+#ifdef IMF_INJECT_TEXT_ENABLE
+    const std::pair<int32_t, InputMethod_ErrorCode> errors[] = {
+        { ErrorCode::ERROR_STATUS_PERMISSION_DENIED, IME_ERR_PERMISSION_DENIED },
+        { ErrorCode::ERROR_DEVICE_UNSUPPORTED, IME_ERR_UNSUPPORTED },
+        { ErrorCode::ERROR_CLIENT_NOT_FOUND, IME_ERR_IMCLIENT },
+        { ErrorCode::ERROR_REMOTE_CLIENT_DIED, IME_ERR_IMCLIENT },
+        { ErrorCode::ERROR_SERVICE_START_FAILED, IME_ERR_IMMS },
+        { ErrorCode::ERROR_IMSA_USER_SESSION_NOT_FOUND, IME_ERR_IMMS },
+        { ErrorCode::ERROR_PARAMETER_CHECK_FAILED, IME_ERR_PARAMCHECK },
+    };
+    for (const auto &[internal, expected] : errors) {
+        EXPECT_CALL(*systemAbilityProxyMock_, InjectText(static_cast<uint32_t>(windowId), std::string()))
+            .WillOnce(Return(internal));
+        EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, "", 0), expected);
+        Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
+    }
+#else
+    EXPECT_CALL(*systemAbilityProxyMock_, InjectText(_, _)).Times(0);
+    EXPECT_EQ(OH_InputMethodController_InjectTextWithWindowId(windowId, "", 0), IME_ERR_UNSUPPORTED);
 #endif
     Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
 }

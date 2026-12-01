@@ -93,4 +93,6 @@ interface OHOS.MiscServices.IInputMethodSystemAbility {
     void RegisterInAppProxyIme([in] RegisterOptions options, [in] IInputMethodCore core, [in] IRemoteObject agent);
     void UnregisterInAppProxyIme();
     void NotifyImeModalWindowStateChanged([in] String bundleName, [in] int state);
+    void InjectText([in] unsigned int windowId, [in] String text);
+    void IsTriggerAttach([out] boolean resultValue);
 }

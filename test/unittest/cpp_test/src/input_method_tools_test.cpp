@@ -174,6 +174,7 @@ HWTEST_F(InputMethodToolsTest, InputClientInfo_RoundTrip, TestSize.Level0)
     original.uiExtensionTokenId = 42;
     original.type = ClientType::JS;
     original.name = "test_client";
+    original.isTriggerAttachByImsa = true;
 
     auto inner = InputMethodTools::GetInstance().InputClientInfoToInner(original);
     auto result = InputMethodTools::GetInstance().InnerToInputClientInfo(inner);
@@ -190,6 +191,7 @@ HWTEST_F(InputMethodToolsTest, InputClientInfo_RoundTrip, TestSize.Level0)
     EXPECT_EQ(result.uiExtensionTokenId, original.uiExtensionTokenId);
     EXPECT_EQ(result.type, original.type);
     EXPECT_EQ(result.name, original.name);
+    EXPECT_EQ(result.isTriggerAttachByImsa, original.isTriggerAttachByImsa);
 }
 
 // InnerToPanelStatusInfo

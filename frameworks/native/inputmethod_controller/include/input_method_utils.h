@@ -695,6 +695,7 @@ struct AttachOptions {
     bool isShowKeyboard = false;
     bool isSimpleKeyboardEnabled = false;
     RequestKeyboardReason requestKeyboardReason { RequestKeyboardReason::NONE };
+    bool isTriggerByImsa = false;
 };
 struct ImfCallingWindowInfo {
     uint32_t windowId = INVALID_WINDOW_ID;

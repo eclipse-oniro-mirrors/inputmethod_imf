@@ -15,6 +15,7 @@ import("//base/inputmethod/imf/inputmethod.gni")
 
 #####################hydra-fuzz###################
 import("//build/config/features.gni")
+import("//build/config/sanitizers/sanitizers.gni")
 import("//build/ohos.gni")
 import("//build/test.gni")
 
@@ -25,11 +26,6 @@ config("fuzztest_link_config") {
 
 ##############################fuzztest##########################################
 ohos_fuzztest("InputMethodAbilityPttFuzzTest") {
-  sanitize = {
-    cfi = true
-    cfi_cross_dso = true
-    debug = false
-  }
   module_out_path = "imf/imf"
 
   fuzz_config_file =
@@ -53,6 +49,16 @@ ohos_fuzztest("InputMethodAbilityPttFuzzTest") {
     "${inputmethod_path}/interfaces/inner_api/inputmethod_controller:inputmethod_client_native_public_config",
     ":fuzztest_link_config",
   ]
+  # Match production CFI instrumentation without the minimal UBSan runtime,
+  # which Clang rejects when combined with the fuzzing engine.
+  if (use_cfi && !is_asan && !is_tsan) {
+    configs += [
+      "//build/config/sanitizers:cfi_cross_dso_release",
+      "//build/config/sanitizers:cfi_config_skip_std",
+      "//build/config/sanitizers:cfi_trap_function_flags",
+      "//build/config/sanitizers:sanitizer_trap_all_flags",
+    ]
+  }
 
   sources = [
     "${inputmethod_path}/frameworks/native/inputmethod_ability/src/input_method_ability_ptt.cpp",

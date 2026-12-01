@@ -101,6 +101,7 @@ struct InputClientInfo {
     std::string name; // for hiSysEvent, client name:SA/processName app/bundleName
     std::shared_ptr<BindImeData> bindImeData{ nullptr };
     uint64_t clientGroupId{ 0 };
+    bool isTriggerAttachByImsa { false };
 };
 
 struct InputClientInfoInner : public Parcelable {
@@ -121,6 +122,7 @@ struct InputClientInfoInner : public Parcelable {
     uint32_t uiExtensionTokenId { IMF_INVALID_TOKENID }; // the value is valid only in curClient and only UIExtension
     ClientType type{ INNER_KIT };                                               // for hiSysEvent
     std::string name; // for hiSysEvent, client name:SA/processName app/bundleName
+    bool isTriggerAttachByImsa { false };
 
     bool ReadFromParcel(Parcel &in);
     bool Marshalling(Parcel &out) const;

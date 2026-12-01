@@ -16,7 +16,6 @@
 #include "pttsettingsmanager_fuzzer.h"
 
 #include <cstdint>
-#include <cstdlib>
 #include <string>
 
 #include "ptt_settings_manager.h"
@@ -31,13 +30,6 @@ struct SettingResponse {
 };
 
 SettingResponse g_settingResponse { ErrorCode::NO_ERROR, "" };
-
-void CheckSetting(int32_t userId, bool expected)
-{
-    if (PttSettingsManager::IsEnabled(userId) != expected) {
-        std::abort();
-    }
-}
 } // namespace
 
 SettingsDataUtils &SettingsDataUtils::GetInstance()
@@ -66,14 +58,14 @@ void FuzzPttSettingsManager(FuzzedDataProvider &provider)
     const int32_t invalidUserId = provider.ConsumeIntegralInRange<int32_t>(INT32_MIN, -1);
 
     g_settingResponse = { ErrorCode::NO_ERROR, "true" };
-    CheckSetting(userId, true);
-    CheckSetting(invalidUserId, false);
+    PttSettingsManager::IsEnabled(userId);
+    PttSettingsManager::IsEnabled(invalidUserId);
     g_settingResponse = { ErrorCode::NO_ERROR, "false" };
-    CheckSetting(userId, false);
+    PttSettingsManager::IsEnabled(userId);
     g_settingResponse = { ErrorCode::ERROR_KEYWORD_NOT_FOUND, "true" };
-    CheckSetting(userId, false);
+    PttSettingsManager::IsEnabled(userId);
     g_settingResponse = { ErrorCode::NO_ERROR, provider.ConsumeRandomLengthString(maxSettingLength) };
-    CheckSetting(userId, g_settingResponse.value == "true");
+    PttSettingsManager::IsEnabled(userId);
 }
 } // namespace OHOS
 

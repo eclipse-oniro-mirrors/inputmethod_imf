@@ -54,6 +54,15 @@ int32_t InputMethodImpl::InjectText(const std::string &text)
     return controller->ExecTextInteraction(text);
 }
 
+int32_t InputMethodImpl::InjectTextWithWindowId(int32_t windowId, const std::string &text)
+{
+    auto controller = InputMethodController::GetInstance();
+    if (controller == nullptr) {
+        return ErrorCode::ERROR_IMSA_NULLPTR;
+    }
+    return controller->InjectText(static_cast<uint32_t>(windowId), text);
+}
+
 void InputMethodImpl::RegisterListener(std::string const &type,
     taihe::callback_view<void(AttachFailureReason_t data)> callback)
 {

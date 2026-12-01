@@ -46,6 +46,9 @@
 #ifdef IMF_SCREENLOCK_MGR_ENABLE
 #include "screenlock_manager.h"
 #endif
+#ifdef IMF_INJECT_TEXT_ENABLE
+#include "background_edit_handler.h"
+#endif
 #include "window_adapter.h"
 #include "input_method_tools.h"
 #include "ime_state_manager_factory.h"
@@ -1296,6 +1299,22 @@ std::pair<std::shared_ptr<ClientGroup>, std::shared_ptr<InputClientInfo>> PerUse
     return { nullptr, nullptr };
 }
 
+std::pair<std::shared_ptr<ClientGroup>, std::shared_ptr<InputClientInfo>>PerUserSession::GetCurrentClientInfoByWindowId
+    (uint32_t windowId)
+{
+    std::lock_guard<std::mutex> lock(clientGroupLock_);
+    for (const auto &[groupId, group] : clientGroupMap_) {
+        if (group == nullptr) {
+            continue;
+        }
+        auto clientInfo = group->GetCurrentClientInfoByWindowId(windowId);
+        if (clientInfo != nullptr) {
+            return { group, clientInfo };
+        }
+    }
+    return { nullptr, nullptr };
+}
+
 std::pair<std::shared_ptr<ClientGroup>, std::shared_ptr<InputClientInfo>> PerUserSession::GetClientBySelfPidOrHostPid(
     pid_t clientPid)
 {
@@ -1948,6 +1967,15 @@ void PerUserSession::OnScbStopped()
 
 void PerUserSession::OnFocused(uint64_t displayId, int32_t pid, int32_t uid)
 {
+    FocusChangeInfo focusInfo;
+    WindowAdapter::GetFocusInfo(focusInfo, userId_, displayId);
+    if (focusInfo.pid_ <= 0 || focusInfo.uid_ <= 0) {
+        IMSA_HILOGE("GetFocusInfo failed, invalid pid: %{public}d", focusInfo.pid_);
+        return;
+    }
+#ifdef IMF_INJECT_TEXT_ENABLE
+    BackgroundEditHandler::GetInstance().PromoteForeground(userId_, focusInfo.pid_, focusInfo.windowId_);
+#endif
     std::lock_guard<std::mutex> lock(focusedClientLock_);
     auto clientGroup = GetClientGroup(displayId);
     if (clientGroup == nullptr) {
@@ -1955,12 +1983,6 @@ void PerUserSession::OnFocused(uint64_t displayId, int32_t pid, int32_t uid)
     }
     auto client = clientGroup->GetCurrentClient();
     if (client == nullptr) {
-        return;
-    }
-    FocusChangeInfo focusInfo;
-    WindowAdapter::GetFocusInfo(focusInfo, userId_, displayId);
-    if (focusInfo.pid_ <= 0 || focusInfo.uid_ <= 0) {
-        IMSA_HILOGE("GetFocusInfo failed, invalid pid: %{public}d", focusInfo.pid_);
         return;
     }
     if (clientGroup->IsCurClientFocused(focusInfo.pid_, focusInfo.uid_)) {
@@ -4117,6 +4139,36 @@ int32_t PerUserSession::ExecTextInteraction(const std::string &text)
         return ret;
     }
     return ErrorCode::NO_ERROR;
+}
+
+int32_t PerUserSession::InjectText(uint32_t windowId, const std::string &text)
+{
+#ifdef IMF_INJECT_TEXT_ENABLE
+    auto [clientGroup, clientInfo] = GetCurrentClientInfoByWindowId(windowId);
+    if (clientInfo == nullptr || clientInfo->client == nullptr) {
+        IMSA_HILOGD("current client not exists.");
+        return BackgroundEditHandler::GetInstance().InjectText(userId_, windowId, text);
+    }
+    auto imeData = GetImeData(clientInfo->bindImeData);
+    if (imeData != nullptr && imeData->core != nullptr) {
+        InputClientInfoInner inputClientInfoInner = InputMethodTools::GetInstance().InputClientInfoToInner(*clientInfo);
+        inputClientInfoInner.isNotifyInputStart = true;
+        inputClientInfoInner.config.windowId = windowId;
+        auto startRet = RequestIme(imeData, RequestType::START_INPUT,
+            [&inputClientInfoInner, &imeData] { return imeData->core->StartInput(inputClientInfoInner, false); });
+        if (startRet != ErrorCode::NO_ERROR) {
+            IMSA_HILOGE("StartInput ret: %{public}d", startRet);
+        }
+    }
+    auto ret = clientInfo->client->OnExecTextInteraction(text);
+    if (ret != ErrorCode::NO_ERROR) {
+        IMSA_HILOGE("OnExecTextInteraction failed, ret: %{public}d", ret);
+        return ret;
+    }
+    return ErrorCode::NO_ERROR;
+#else
+    return ErrorCode::ERROR_DEVICE_UNSUPPORTED;
+#endif
 }
 
 int32_t PerUserSession::NotifyRollbackSpace()

@@ -230,6 +230,7 @@ public:
     void OnImeDisconnect(sptr<ImeConnection> connection);
     void SetAttachFailedByUnavailableImeFlag(bool flag);
     int32_t ExecTextInteraction(const std::string &text);
+    int32_t InjectText(uint32_t windowId, const std::string &text);
     int32_t NotifyRollbackSpace();
     int32_t NotifyPttGestureCancelled();
     // Returns the service-side snapshot of the ACTIVE current client bound to a real IME.
@@ -378,6 +379,8 @@ private:
     std::pair<std::shared_ptr<ClientGroup>, std::shared_ptr<InputClientInfo>> GetClientBoundImeByImePid(
         pid_t bindImePid);
     std::pair<std::shared_ptr<ClientGroup>, std::shared_ptr<InputClientInfo>> GetClientBoundImeByWindowId(
+        uint32_t windowId);
+    std::pair<std::shared_ptr<ClientGroup>, std::shared_ptr<InputClientInfo>> GetCurrentClientInfoByWindowId(
         uint32_t windowId);
     std::pair<std::shared_ptr<ClientGroup>, std::shared_ptr<InputClientInfo>> GetClientBoundRealIme();
     bool IsSameIme(const std::shared_ptr<BindImeData> &oldIme, const std::shared_ptr<ImeData> &newIme);
