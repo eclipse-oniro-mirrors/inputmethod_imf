@@ -504,20 +504,20 @@ napi_value JsInputMethod::GetDefaultInputMethod(napi_env env, napi_callback_info
     auto instance = InputMethodController::GetInstance();
     if (instance == nullptr) {
         IMSA_HILOGE("input method controller is nullptr!");
-        JsUtils::ThrowException(env, JsUtils::Convert(ErrorCode::ERROR_SERVICE_START_FAILED),
-            "failed to get default input method!", TYPE_NONE);
         return JsUtil::Const::Null(env);
     }
     std::shared_ptr<Property> property;
     int32_t ret = instance->GetDefaultInputMethod(property, userId);
-    if (ret != ErrorCode::NO_ERROR) {
-        JsUtils::ThrowException(env, JsUtils::Convert(ret), "failed to get default input method!", TYPE_NONE);
-        return JsUtil::Const::Null(env);
-    }
     if (property == nullptr) {
         IMSA_HILOGE("default input method is nullptr!");
-        JsUtils::ThrowException(env, JsUtils::Convert(ErrorCode::ERROR_EX_NULL_POINTER),
-            "default input method is nullptr!", TYPE_NONE);
+        if (userId != ImfCommonConst::DEFAULT_USER_ID) {
+            JsUtils::ThrowException(
+                env, JsUtils::Convert(ret), "Failed to obtain the current input method.!", TYPE_NONE);
+        }
+        return JsUtil::Const::Null(env);
+    }
+    if (ret != ErrorCode::NO_ERROR) {
+        JsUtils::ThrowException(env, JsUtils::Convert(ret), "failed to get default input method!", TYPE_NONE);
         return JsUtil::Const::Null(env);
     }
     return GetJsInputMethodProperty(env, *property);
