@@ -7545,14 +7545,14 @@ HWTEST_F(InputMethodPrivateMemberTest, SA_RestorePreviousImeAfterReboot_EmptyPre
 }
 
 /**
- * @tc.name: SA_RestorePreviousImeAfterReboot_SwitchFails
- * @tc.desc: RestorePreviousImeAfterReboot logs error and does not clear previous IME when SwitchToPreviousIme fails
+ * @tc.name: SA_RestorePreviousImeAfterReboot_ImeUnavailable
+ * @tc.desc: RestorePreviousImeAfterReboot skips cfg restore when previous IME is unavailable
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F(InputMethodPrivateMemberTest, SA_RestorePreviousImeAfterReboot_SwitchFails, TestSize.Level0)
+HWTEST_F(InputMethodPrivateMemberTest, SA_RestorePreviousImeAfterReboot_ImeUnavailable, TestSize.Level0)
 {
-    IMSA_HILOGI("InputMethodPrivateMemberTest::SA_RestorePreviousImeAfterReboot_SwitchFails start.");
+    IMSA_HILOGI("InputMethodPrivateMemberTest::SA_RestorePreviousImeAfterReboot_ImeUnavailable start.");
     bool origExamMode = ExamModeManager::GetInstance().IsExamMode();
     std::string prevBundleName = "com.example.thirdparty";
     std::string prevSubName = "sub1";
@@ -7561,14 +7561,54 @@ HWTEST_F(InputMethodPrivateMemberTest, SA_RestorePreviousImeAfterReboot_SwitchFa
     ExamModeManager::GetInstance().InitFromPersistedData();
     EXPECT_TRUE(ExamModeManager::GetInstance().NeedsRestoreOnBoot());
     int32_t userId = 100;
-    UserSessionManager::GetInstance().userSessions_.erase(userId);
+    ImeEnabledInfoManager::GetInstance().imeEnabledCfg_.erase(userId);
     ExamModeManager::GetInstance().SetExamMode(true);
     service_->RestorePreviousImeAfterReboot();
     EXPECT_FALSE(ExamModeManager::GetInstance().IsExamMode());
+    EXPECT_EQ(ExamModeManager::GetInstance().GetPreviousImeBundleName(), "");
     ExamModeManager::GetInstance().SetExamMode(origExamMode);
     ExamModeManager::GetInstance().ClearPreviousIme();
     ExamModeManager::GetInstance().InitFromPersistedData();
-    UserSessionManager::GetInstance().userSessions_.erase(userId);
+    ImeEnabledInfoManager::GetInstance().imeEnabledCfg_.erase(userId);
+}
+
+/**
+ * @tc.name: SA_RestorePreviousImeAfterReboot_CfgRestored
+ * @tc.desc: RestorePreviousImeAfterReboot restores ime cfg when previous IME is available
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_RestorePreviousImeAfterReboot_CfgRestored, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodPrivateMemberTest::SA_RestorePreviousImeAfterReboot_CfgRestored start.");
+    auto &inquirer = ImeInfoInquirer::GetInstance();
+    bool origExamMode = ExamModeManager::GetInstance().IsExamMode();
+    std::string origDefaultIme = inquirer.systemConfig_.defaultInputMethod;
+    std::string prevBundleName = "com.example.thirdparty";
+    std::string prevSubName = "sub1";
+    ExamModeManager::GetInstance().ClearPreviousIme();
+    ExamModeManager::GetInstance().SavePreviousIme(prevBundleName, prevSubName);
+    ExamModeManager::GetInstance().InitFromPersistedData();
+    EXPECT_TRUE(ExamModeManager::GetInstance().NeedsRestoreOnBoot());
+    int32_t userId = 100;
+    inquirer.systemConfig_.defaultInputMethod = "com.example.sysime/InputMethodExtAbility";
+    ImeEnabledCfg cfg;
+    ImeEnabledInfo imeInfo;
+    imeInfo.bundleName = prevBundleName;
+    imeInfo.extensionName = "InputMethodExtAbility";
+    imeInfo.enabledStatus = EnabledStatus::BASIC_MODE;
+    imeInfo.extraInfo.isDefaultIme = false;
+    cfg.enabledInfos.emplace_back(imeInfo);
+    ImeEnabledInfoManager::GetInstance().imeEnabledCfg_.insert_or_assign(userId, cfg);
+    ExamModeManager::GetInstance().SetExamMode(true);
+    service_->RestorePreviousImeAfterReboot();
+    EXPECT_FALSE(ExamModeManager::GetInstance().IsExamMode());
+    EXPECT_EQ(ExamModeManager::GetInstance().GetPreviousImeBundleName(), "");
+    ExamModeManager::GetInstance().SetExamMode(origExamMode);
+    ExamModeManager::GetInstance().ClearPreviousIme();
+    ExamModeManager::GetInstance().InitFromPersistedData();
+    inquirer.systemConfig_.defaultInputMethod = origDefaultIme;
+    ImeEnabledInfoManager::GetInstance().imeEnabledCfg_.erase(userId);
 }
 
 /**

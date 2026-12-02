@@ -2909,13 +2909,18 @@ void InputMethodSystemAbility::RestorePreviousImeAfterReboot()
         if (previousBundleName.empty()) {
             continue;
         }
-        auto ret = SwitchToPreviousIme(userId);
-        if (ret == ErrorCode::NO_ERROR) {
-            ExamModeManager::GetInstance().ClearPreviousIme();
-        } else {
-            IMSA_HILOGE("failed to restore previous ime after reboot, ret: %{public}d", ret);
+        EnabledStatus status = EnabledStatus::DISABLED;
+        auto ret = ImeEnabledInfoManager::GetInstance().GetEnabledState(userId, previousBundleName, status);
+        auto info = ImeInfoInquirer::GetInstance().GetImeInfo(userId, previousBundleName, previousSubName);
+        if (ret != ErrorCode::NO_ERROR || status == EnabledStatus::DISABLED || info == nullptr) {
+            IMSA_HILOGW("previous ime %{public}s unavailable, skip cfg restore", previousBundleName.c_str());
+            continue;
         }
+        std::string targetImeName = info->prop.name + "/" + info->prop.id;
+        ImeCfgManager::GetInstance().ModifyImeCfg({ userId, targetImeName, previousSubName, true });
+        IMSA_HILOGI("restored ime cfg to %{public}s after reboot", targetImeName.c_str());
     }
+    ExamModeManager::GetInstance().ClearPreviousIme();
     ExamModeManager::GetInstance().SetExamMode(false);
 }
 // LCOV_EXCL_START
