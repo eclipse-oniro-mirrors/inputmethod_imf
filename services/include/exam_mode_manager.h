@@ -21,6 +21,7 @@
 #include <string>
 #include <utility>
 
+#include "cJSON.h"
 #include "global.h"
 
 namespace OHOS {
@@ -45,6 +46,8 @@ private:
     ~ExamModeManager() = default;
     void Persist();
     bool LoadFromPersistedData();
+    bool ReadPersistedValue(std::string &value);
+    void ReadPreviousImeFromJson(cJSON *root);
     std::atomic<bool> isExamMode_ { false };
     bool needsRestoreOnBoot_ { false };
     std::mutex previousImeMutex_;
