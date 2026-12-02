@@ -32,7 +32,7 @@ namespace MiscServices {
 constexpr int32_t PTT_UNIT_TEST_USER_ID = 8701;
 constexpr int32_t PTT_UNIT_MISSING_USER_ID = 8702;
 
-// Linked only into PushToTalkManagerUnitTest. The manager and controller remain real.
+// Replaces external dependencies in the PTT manager unit and fuzz tests.
 struct PttTestState {
     std::string settingValue { "true" };
     int32_t settingResult { ErrorCode::NO_ERROR };
