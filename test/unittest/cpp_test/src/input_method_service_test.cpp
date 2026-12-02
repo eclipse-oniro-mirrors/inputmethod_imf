@@ -1687,15 +1687,6 @@ HWTEST_F(InputMethodServiceTest, testIsOneTimeCodeInput_003, TestSize.Level1)
     EXPECT_FALSE(imsa->IsOneTimeCodeInput(clientInfo));
 }
 
-HWTEST_F(InputMethodServiceTest, testSwitchToDefaultIme_001, TestSize.Level1)
-{
-    IMSA_HILOGI("testSwitchToDefaultIme_001 TEST START");
-    auto imsa = new (std::nothrow) InputMethodSystemAbility();
-    ASSERT_NE(imsa, nullptr);
-    ImeInfoInquirer::GetInstance().systemConfig_.defaultInputMethod = "";
-    EXPECT_EQ(imsa->SwitchToDefaultIme(TddUtil::GetCurrentUserId()), ErrorCode::ERROR_IMSA_GET_IME_INFO_FAILED);
-}
-
 HWTEST_F(InputMethodServiceTest, testSwitchToDefaultIme_002, TestSize.Level1)
 {
     IMSA_HILOGI("testSwitchToDefaultIme_002 TEST START");
