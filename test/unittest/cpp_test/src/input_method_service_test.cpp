@@ -1493,6 +1493,7 @@ HWTEST_F(InputMethodServiceTest, testInitConnect_002, TestSize.Level1)
     IdentityCheckerMock::ResetParam();
 }
 
+
 HWTEST_F(InputMethodServiceTest, testCheckEnableAndSwitchPermission_001, TestSize.Level1)
 {
     IMSA_HILOGI("testCheckEnableAndSwitchPermission_001 TEST START");
