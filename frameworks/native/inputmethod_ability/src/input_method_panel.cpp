@@ -1432,13 +1432,13 @@ int32_t InputMethodPanel::ChangePanelFlag(PanelFlag panelFlag)
     if (panelFlag_ == panelFlag) {
         return ErrorCode::NO_ERROR;
     }
-    if (panelType_ == STATUS_BAR) {
-        IMSA_HILOGE("STATUS_BAR does not support changing panel flag; keep the flag used at creation.");
-        return ErrorCode::ERROR_BAD_PARAMETERS;
-    }
     if (panelType_ == STATUS_BAR && panelFlag == PanelFlag::FLG_DETACHED) {
         IMSA_HILOGE("STATUS_BAR does not support FLG_DETACHED panel flag.");
         return ErrorCode::ERROR_INVALID_PANEL_TYPE;
+    }
+    if (panelType_ == STATUS_BAR) {
+        IMSA_HILOGE("STATUS_BAR does not support changing panel flag; keep the flag used at creation.");
+        return ErrorCode::ERROR_BAD_PARAMETERS;
     }
     if (panelType_ == SOFT_KEYBOARD && panelFlag == FLG_CANDIDATE_COLUMN) {
         PanelStatusChangeToImc(InputWindowStatus::HIDE, { 0, 0, 0, 0 }, true);
