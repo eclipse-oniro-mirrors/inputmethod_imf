@@ -7501,6 +7501,77 @@ HWTEST_F(InputMethodPrivateMemberTest, SA_OnExamModeOff_NoPreviousIme, TestSize.
 }
 
 /**
+ * @tc.name: SA_RestorePreviousImeAfterReboot_NoRestoreNeeded
+ * @tc.desc: RestorePreviousImeAfterReboot returns early when NeedsRestoreOnBoot is false
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_RestorePreviousImeAfterReboot_NoRestoreNeeded, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodPrivateMemberTest::SA_RestorePreviousImeAfterReboot_NoRestoreNeeded start.");
+    bool origExamMode = ExamModeManager::GetInstance().IsExamMode();
+    ExamModeManager::GetInstance().ClearPreviousIme();
+    ExamModeManager::GetInstance().InitFromPersistedData();
+    EXPECT_FALSE(ExamModeManager::GetInstance().NeedsRestoreOnBoot());
+    ExamModeManager::GetInstance().SetExamMode(true);
+    service_->RestorePreviousImeAfterReboot();
+    EXPECT_TRUE(ExamModeManager::GetInstance().IsExamMode());
+    ExamModeManager::GetInstance().SetExamMode(origExamMode);
+    ExamModeManager::GetInstance().ClearPreviousIme();
+    ExamModeManager::GetInstance().InitFromPersistedData();
+}
+
+/**
+ * @tc.name: SA_RestorePreviousImeAfterReboot_EmptyPreviousIme
+ * @tc.desc: RestorePreviousImeAfterReboot skips restore and sets exam mode false when previous IME is empty
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_RestorePreviousImeAfterReboot_EmptyPreviousIme, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodPrivateMemberTest::SA_RestorePreviousImeAfterReboot_EmptyPreviousIme start.");
+    bool origExamMode = ExamModeManager::GetInstance().IsExamMode();
+    ExamModeManager::GetInstance().ClearPreviousIme();
+    ExamModeManager::GetInstance().SavePreviousIme("com.test.restore", "subRestore");
+    ExamModeManager::GetInstance().InitFromPersistedData();
+    EXPECT_TRUE(ExamModeManager::GetInstance().NeedsRestoreOnBoot());
+    ExamModeManager::GetInstance().ClearPreviousIme();
+    ExamModeManager::GetInstance().SetExamMode(true);
+    service_->RestorePreviousImeAfterReboot();
+    EXPECT_FALSE(ExamModeManager::GetInstance().IsExamMode());
+    ExamModeManager::GetInstance().SetExamMode(origExamMode);
+    ExamModeManager::GetInstance().ClearPreviousIme();
+    ExamModeManager::GetInstance().InitFromPersistedData();
+}
+
+/**
+ * @tc.name: SA_RestorePreviousImeAfterReboot_SwitchFails
+ * @tc.desc: RestorePreviousImeAfterReboot logs error and does not clear previous IME when SwitchToPreviousIme fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(InputMethodPrivateMemberTest, SA_RestorePreviousImeAfterReboot_SwitchFails, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodPrivateMemberTest::SA_RestorePreviousImeAfterReboot_SwitchFails start.");
+    bool origExamMode = ExamModeManager::GetInstance().IsExamMode();
+    std::string prevBundleName = "com.example.thirdparty";
+    std::string prevSubName = "sub1";
+    ExamModeManager::GetInstance().ClearPreviousIme();
+    ExamModeManager::GetInstance().SavePreviousIme(prevBundleName, prevSubName);
+    ExamModeManager::GetInstance().InitFromPersistedData();
+    EXPECT_TRUE(ExamModeManager::GetInstance().NeedsRestoreOnBoot());
+    int32_t userId = 100;
+    UserSessionManager::GetInstance().userSessions_.erase(userId);
+    ExamModeManager::GetInstance().SetExamMode(true);
+    service_->RestorePreviousImeAfterReboot();
+    EXPECT_FALSE(ExamModeManager::GetInstance().IsExamMode());
+    ExamModeManager::GetInstance().SetExamMode(origExamMode);
+    ExamModeManager::GetInstance().ClearPreviousIme();
+    ExamModeManager::GetInstance().InitFromPersistedData();
+    UserSessionManager::GetInstance().userSessions_.erase(userId);
+}
+
+/**
  * @tc.name: SA_OnExamModeOff_InvalidUserId
  * @tc.desc: OnExamModeOff returns early when userId is invalid, exam mode is not cleared
  * @tc.type: FUNC

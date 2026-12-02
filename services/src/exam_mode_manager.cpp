@@ -48,6 +48,7 @@ void ExamModeManager::InitFromPersistedData()
             } else {
                 previousImeBundleName_.clear();
                 previousImeSubName_.clear();
+                needsRestoreOnBoot_ = false;
             }
         }
     }
