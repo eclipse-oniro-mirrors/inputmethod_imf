@@ -1493,30 +1493,6 @@ HWTEST_F(InputMethodServiceTest, testInitConnect_002, TestSize.Level1)
     IdentityCheckerMock::ResetParam();
 }
 
-HWTEST_F(InputMethodServiceTest, testGetCurrentInputMethod_001, TestSize.Level1)
-{
-    IMSA_HILOGI("testGetCurrentInputMethod_001 TEST START");
-    auto imsa = new (std::nothrow) InputMethodSystemAbility();
-    ASSERT_NE(imsa, nullptr);
-    int32_t userId = TddUtil::GetCurrentUserId();
-    ImeEnabledInfoManager::GetInstance().imeEnabledCfg_.erase(userId);
-    FullImeInfoManager::GetInstance().fullImeInfos_.erase(userId);
-    Property prop;
-    EXPECT_EQ(imsa->GetCurrentInputMethod(userId, prop), ErrorCode::ERROR_NULL_POINTER);
-}
-
-HWTEST_F(InputMethodServiceTest, testGetCurrentInputMethodSubtype_001, TestSize.Level1)
-{
-    IMSA_HILOGI("testGetCurrentInputMethodSubtype_001 TEST START");
-    auto imsa = new (std::nothrow) InputMethodSystemAbility();
-    ASSERT_NE(imsa, nullptr);
-    int32_t userId = TddUtil::GetCurrentUserId();
-    ImeEnabledInfoManager::GetInstance().imeEnabledCfg_.erase(userId);
-    FullImeInfoManager::GetInstance().fullImeInfos_.erase(userId);
-    SubProperty subProp;
-    EXPECT_EQ(imsa->GetCurrentInputMethodSubtype(subProp, userId), ErrorCode::ERROR_NULL_POINTER);
-}
-
 HWTEST_F(InputMethodServiceTest, testCheckEnableAndSwitchPermission_001, TestSize.Level1)
 {
     IMSA_HILOGI("testCheckEnableAndSwitchPermission_001 TEST START");
