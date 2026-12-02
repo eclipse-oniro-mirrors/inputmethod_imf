@@ -310,6 +310,7 @@ private:
     void OnExamModeOff(const Message *msg);
     int32_t SwitchToDefaultIme(int32_t userId);
     int32_t SwitchToPreviousIme(int32_t userId);
+    void RestorePreviousImeAfterReboot();
     bool IsSwitchingAllow(int32_t userId, const std::string &targetBundleName);
 };
 } // namespace MiscServices

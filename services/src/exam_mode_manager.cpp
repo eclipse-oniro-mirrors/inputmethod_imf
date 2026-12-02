@@ -41,18 +41,53 @@ void ExamModeManager::InitFromPersistedData()
         isExamMode_.store(false);
         {
             std::lock_guard<std::mutex> lock(previousImeMutex_);
-            previousImeBundleName_.clear();
-            previousImeSubName_.clear();
+            if (!previousImeBundleName_.empty()) {
+                IMSA_HILOGI("exam mode was on before reboot, need restore previous ime: %{public}s",
+                    previousImeBundleName_.c_str());
+                needsRestoreOnBoot_ = true;
+            } else {
+                previousImeBundleName_.clear();
+                previousImeSubName_.clear();
+            }
         }
     }
+}
+
+bool ExamModeManager::NeedsRestoreOnBoot()
+{
+    return needsRestoreOnBoot_;
 }
 
 bool ExamModeManager::LoadFromPersistedData()
 {
     bool isAssessmentActive = SystemParamAdapter::GetInstance().GetBoolParam(ASSESSMENT_IS_ACTIVE_KEY);
     if (!isAssessmentActive) {
-        IMSA_HILOGI("assessment is not active, clearing persisted exam mode data");
+        IMSA_HILOGI("assessment is not active, checking if exam mode data exists for restore");
+        std::string value;
+        auto ret = SettingsDataUtils::GetInstance().GetStringValue(SETTING_URI_PROXY, EXAM_MODE_KEY, value);
+        if (ret != ErrorCode::NO_ERROR || value.empty()) {
+            return false;
+        }
+        cJSON *root = cJSON_Parse(value.c_str());
+        if (root == nullptr) {
+            return false;
+        }
+        cJSON *examModeItem = cJSON_GetObjectItem(root, FIELD_IS_EXAM_MODE);
+        cJSON *bundleItem = cJSON_GetObjectItem(root, FIELD_PREVIOUS_BUNDLE_NAME);
+        cJSON *subItem = cJSON_GetObjectItem(root, FIELD_PREVIOUS_SUB_NAME);
+        {
+            std::lock_guard<std::mutex> lock(previousImeMutex_);
+            if (bundleItem != nullptr && bundleItem->valuestring != nullptr) {
+                previousImeBundleName_ = bundleItem->valuestring;
+            }
+            if (subItem != nullptr && subItem->valuestring != nullptr) {
+                previousImeSubName_ = subItem->valuestring;
+            }
+        }
+        cJSON_Delete(root);
         SettingsDataUtils::GetInstance().SetStringValue(SETTING_URI_PROXY, EXAM_MODE_KEY, "");
+        IMSA_HILOGI("assessment not active but exam mode data found, previous ime: %{public}s/%{public}s",
+            previousImeBundleName_.c_str(), previousImeSubName_.c_str());
         return false;
     }
     std::string value;

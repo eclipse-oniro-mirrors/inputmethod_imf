@@ -2892,6 +2892,31 @@ void InputMethodSystemAbility::HandleDataShareReady()
     ExamModeManager::GetInstance().InitFromPersistedData();
     FullImeInfoManager::GetInstance().Init();
     NumkeyAppsManager::GetInstance().Init(OsAccountAdapter::GetMainAccountId());
+    RestorePreviousImeAfterReboot();
+}
+
+void InputMethodSystemAbility::RestorePreviousImeAfterReboot()
+{
+    if (!ExamModeManager::GetInstance().NeedsRestoreOnBoot()) {
+        return;
+    }
+    auto accounts = OsAccountAdapter::GetForegroundOsAccountIds();
+    for (auto userId : accounts) {
+        IMSA_HILOGI("restore previous ime after reboot, userId: %{public}d", userId);
+        std::string previousBundleName;
+        std::string previousSubName;
+        ExamModeManager::GetInstance().GetPreviousIme(previousBundleName, previousSubName);
+        if (previousBundleName.empty()) {
+            continue;
+        }
+        auto ret = SwitchToPreviousIme(userId);
+        if (ret == ErrorCode::NO_ERROR) {
+            ExamModeManager::GetInstance().ClearPreviousIme();
+        } else {
+            IMSA_HILOGE("failed to restore previous ime after reboot, ret: %{public}d", ret);
+        }
+    }
+    ExamModeManager::GetInstance().SetExamMode(false);
 }
 // LCOV_EXCL_START
 int32_t InputMethodSystemAbility::InitAccountMonitor()
