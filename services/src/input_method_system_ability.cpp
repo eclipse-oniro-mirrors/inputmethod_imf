@@ -2917,7 +2917,7 @@ void InputMethodSystemAbility::RestorePreviousImeAfterReboot()
             continue;
         }
         std::string targetImeName = info->prop.name + "/" + info->prop.id;
-        ImeCfgManager::GetInstance().ModifyImeCfg({ userId, targetImeName, previousSubName, true });
+        ImeEnabledInfoManager::GetInstance().SetCurrentIme(userId, targetImeName, previousSubName, true);
         IMSA_HILOGI("restored ime cfg to %{public}s after reboot", targetImeName.c_str());
     }
     ExamModeManager::GetInstance().ClearPreviousIme();
