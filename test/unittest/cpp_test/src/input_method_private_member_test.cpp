@@ -7600,6 +7600,12 @@ HWTEST_F(InputMethodPrivateMemberTest, SA_RestorePreviousImeAfterReboot_CfgResto
     imeInfo.extraInfo.isDefaultIme = false;
     cfg.enabledInfos.emplace_back(imeInfo);
     ImeEnabledInfoManager::GetInstance().imeEnabledCfg_.insert_or_assign(userId, cfg);
+    FullImeInfo fullImeInfo;
+    fullImeInfo.prop.name = prevBundleName;
+    SubProperty sub;
+    sub.id = prevSubName;
+    fullImeInfo.subProps.push_back(sub);
+    FullImeInfoManager::GetInstance().fullImeInfos_.insert_or_assign(userId, std::vector<FullImeInfo>{ fullImeInfo });
     ExamModeManager::GetInstance().SetExamMode(true);
     service_->RestorePreviousImeAfterReboot();
     EXPECT_FALSE(ExamModeManager::GetInstance().IsExamMode());
@@ -7609,6 +7615,7 @@ HWTEST_F(InputMethodPrivateMemberTest, SA_RestorePreviousImeAfterReboot_CfgResto
     ExamModeManager::GetInstance().InitFromPersistedData();
     inquirer.systemConfig_.defaultInputMethod = origDefaultIme;
     ImeEnabledInfoManager::GetInstance().imeEnabledCfg_.erase(userId);
+    FullImeInfoManager::GetInstance().fullImeInfos_.erase(userId);
 }
 
 /**
