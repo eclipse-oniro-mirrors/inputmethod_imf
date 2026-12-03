@@ -69,8 +69,6 @@ void ExamModeManager::ReadPreviousImeFromJson(cJSON *root)
 {
     cJSON *bundleItem = cJSON_GetObjectItem(root, FIELD_PREVIOUS_BUNDLE_NAME);
     cJSON *subItem = cJSON_GetObjectItem(root, FIELD_PREVIOUS_SUB_NAME);
-    // An empty persisted bundleName carries no restore information. Keep the in-memory value so a
-    // stale or not-yet-visible persisted record cannot wipe a previous IME saved in this process.
     if (bundleItem == nullptr || bundleItem->valuestring == nullptr || bundleItem->valuestring[0] == '\0') {
         return;
     }
