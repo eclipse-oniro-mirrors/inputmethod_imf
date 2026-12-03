@@ -590,6 +590,7 @@ HWTEST_F(ImeInfoInquirerTest, ExamModeManager_InitFromPersistedData_002, TestSiz
     auto &examMgr = ExamModeManager::GetInstance();
     bool origExamMode = examMgr.IsExamMode();
     examMgr.ClearPreviousIme();
+    examMgr.SetExamMode(false);
     examMgr.InitFromPersistedData();
     EXPECT_FALSE(examMgr.IsExamMode());
     EXPECT_EQ(examMgr.GetPreviousImeBundleName(), "");
