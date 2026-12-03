@@ -432,8 +432,11 @@ napi_value JsPanel::ChangeFlag(napi_env env, napi_callback_info info)
     task.Wait();
     auto ret = inputMethodPanel->ChangePanelFlag(PanelFlag(panelFlag));
     task.Finish();
-    // Preserve changeFlag's non-throwing delivery of native operation failures.
-    if (ret != ErrorCode::NO_ERROR) {
+    if (ret == ErrorCode::ERROR_INVALID_PANEL_TYPE) {
+        IMSA_HILOGE("Invalid panel type for FLG_DETACHED: %{public}d", ret);
+        JsUtils::ThrowException(env, JsUtils::Convert(ret),
+            "failed to change panel flag", TYPE_NONE);
+    } else if (ret != ErrorCode::NO_ERROR) {
         IMSA_HILOGE("Failed to change panel flag to %{public}d, native error: %{public}d. "
                     "Check the panel state and cached layout dimensions.",
             panelFlag, ret);

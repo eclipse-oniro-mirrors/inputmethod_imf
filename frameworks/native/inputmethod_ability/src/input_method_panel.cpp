@@ -1432,6 +1432,10 @@ int32_t InputMethodPanel::ChangePanelFlag(PanelFlag panelFlag)
     if (panelFlag_ == panelFlag) {
         return ErrorCode::NO_ERROR;
     }
+    if (panelType_ == STATUS_BAR && panelFlag == PanelFlag::FLG_DETACHED) {
+        IMSA_HILOGE("STATUS_BAR does not support FLG_DETACHED panel flag.");
+        return ErrorCode::ERROR_INVALID_PANEL_TYPE;
+    }
     if (panelType_ == STATUS_BAR) {
         IMSA_HILOGE("STATUS_BAR does not support changing panel flag; keep the flag used at creation.");
         return ErrorCode::ERROR_BAD_PARAMETERS;
@@ -2873,9 +2877,14 @@ int32_t InputMethodPanel::GetSystemPanelCurrentInsets(uint64_t displayId, System
         IMSA_HILOGE("invalid panel type!");
         return ErrorCode::ERROR_INVALID_PANEL_TYPE;
     }
-    if (panelFlag_ == PanelFlag::FLG_CANDIDATE_COLUMN || panelFlag_ == PanelFlag::FLG_DETACHED) {
-        IMSA_HILOGE("panelFlag_ is invalid: %{public}d", static_cast<int32_t>(panelFlag_));
+    if (panelFlag_ == PanelFlag::FLG_CANDIDATE_COLUMN) {
+        IMSA_HILOGE("panelFlag_ is candidate column");
         return ErrorCode::ERROR_INVALID_PANEL_FLAG;
+    }
+    if (panelFlag_ == PanelFlag::FLG_DETACHED) {
+        IMSA_HILOGI("panelFlag_ is detached, return zero insets");
+        systemPanelInsets = { 0, 0, 0 };
+        return ErrorCode::NO_ERROR;
     }
     auto specifyDisplay = Rosen::DisplayManager::GetInstance().GetDisplayById(displayId);
     if (specifyDisplay == nullptr) {

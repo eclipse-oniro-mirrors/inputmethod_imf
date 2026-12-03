@@ -3078,7 +3078,7 @@ HWTEST_F(InputMethodPanelTest, testGetSystemPanelInsets4, TestSize.Level0)
 
 /**
  * @tc.name: testGetSystemPanelInsetsDetached
- * @tc.desc: Test GetSystemPanelInsets returns ERROR_INVALID_PANEL_FLAG for FLG_DETACHED.
+ * @tc.desc: Test GetSystemPanelInsets returns NO_ERROR with {0,0,0} for FLG_DETACHED.
  * @tc.type: FUNC
  */
 HWTEST_F(InputMethodPanelTest, testGetSystemPanelInsetsDetached, TestSize.Level0)
@@ -3096,7 +3096,10 @@ HWTEST_F(InputMethodPanelTest, testGetSystemPanelInsetsDetached, TestSize.Level0
     uint64_t displayId = 0;
     inputMethodPanel->GetDisplayId(displayId);
     ret = inputMethodPanel->GetSystemPanelCurrentInsets(displayId, panelInsets);
-    EXPECT_EQ(ret, ErrorCode::ERROR_INVALID_PANEL_FLAG);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_EQ(panelInsets.left, 0);
+    EXPECT_EQ(panelInsets.right, 0);
+    EXPECT_EQ(panelInsets.bottom, 0);
 
     InputMethodPanelTest::DestroyPanel(inputMethodPanel);
 }
@@ -4145,7 +4148,7 @@ HWTEST_F(InputMethodPanelTest, testChangePanelFlagDetached, TestSize.Level0)
     ret = inputMethodPanel->CreatePanel(nullptr, statusBarInfo);
     EXPECT_EQ(ret, ErrorCode::NO_ERROR);
     ret = inputMethodPanel->ChangePanelFlag(PanelFlag::FLG_DETACHED);
-    EXPECT_EQ(ret, ErrorCode::ERROR_BAD_PARAMETERS);
+    EXPECT_EQ(ret, ErrorCode::ERROR_INVALID_PANEL_TYPE);
 
     inputMethodPanel->DestroyPanel();
 }
@@ -4446,6 +4449,50 @@ HWTEST_F(InputMethodPanelTest, testUpdatePanelRectDetachedRectifyRectWidthOverri
     LayoutParams layoutParams = { .landscapeRect = rect, .portraitRect = rect };
     ret = inputMethodPanel->AdjustPanelRect(PanelFlag::FLG_DETACHED, layoutParams, true, true, false);
     EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+
+    inputMethodPanel->DestroyPanel();
+}
+
+/**
+ * @tc.name: testChangePanelFlagStatusBarInvalidType
+ * @tc.desc: Test STATUS_BAR panel ChangePanelFlag returns ERROR_INVALID_PANEL_TYPE (12800017).
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPanelTest, testChangePanelFlagStatusBarInvalidType, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodPanelTest::testChangePanelFlagStatusBarInvalidType start.");
+    AccessScope scope(InputMethodPanelTest::currentImeTokenId_, InputMethodPanelTest::currentImeUid_);
+    auto inputMethodPanel = std::make_shared<InputMethodPanel>();
+    PanelInfo statusBarInfo;
+    statusBarInfo.panelType = STATUS_BAR;
+    statusBarInfo.panelFlag = FLG_FIXED;
+    auto ret = inputMethodPanel->CreatePanel(nullptr, statusBarInfo);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+
+    ret = inputMethodPanel->ChangePanelFlag(PanelFlag::FLG_DETACHED);
+    EXPECT_EQ(ret, ErrorCode::ERROR_INVALID_PANEL_TYPE);
+
+    inputMethodPanel->DestroyPanel();
+}
+
+/**
+ * @tc.name: testChangePanelFlagStatusBarFixed
+ * @tc.desc: Test STATUS_BAR panel ChangePanelFlag to FLG_FIXED returns ERROR_BAD_PARAMETERS (original behavior).
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodPanelTest, testChangePanelFlagStatusBarFixed, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodPanelTest::testChangePanelFlagStatusBarFixed start.");
+    AccessScope scope(InputMethodPanelTest::currentImeTokenId_, InputMethodPanelTest::currentImeUid_);
+    auto inputMethodPanel = std::make_shared<InputMethodPanel>();
+    PanelInfo statusBarInfo;
+    statusBarInfo.panelType = STATUS_BAR;
+    statusBarInfo.panelFlag = FLG_FLOATING;
+    auto ret = inputMethodPanel->CreatePanel(nullptr, statusBarInfo);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+
+    ret = inputMethodPanel->ChangePanelFlag(PanelFlag::FLG_FIXED);
+    EXPECT_EQ(ret, ErrorCode::ERROR_BAD_PARAMETERS);
 
     inputMethodPanel->DestroyPanel();
 }

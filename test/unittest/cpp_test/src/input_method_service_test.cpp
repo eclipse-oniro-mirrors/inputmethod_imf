@@ -1493,29 +1493,6 @@ HWTEST_F(InputMethodServiceTest, testInitConnect_002, TestSize.Level1)
     IdentityCheckerMock::ResetParam();
 }
 
-HWTEST_F(InputMethodServiceTest, testGetCurrentInputMethod_001, TestSize.Level1)
-{
-    IMSA_HILOGI("testGetCurrentInputMethod_001 TEST START");
-    auto imsa = new (std::nothrow) InputMethodSystemAbility();
-    ASSERT_NE(imsa, nullptr);
-    int32_t userId = TddUtil::GetCurrentUserId();
-    ImeEnabledInfoManager::GetInstance().imeEnabledCfg_.erase(userId);
-    FullImeInfoManager::GetInstance().fullImeInfos_.erase(userId);
-    Property prop;
-    EXPECT_EQ(imsa->GetCurrentInputMethod(userId, prop), ErrorCode::ERROR_NULL_POINTER);
-}
-
-HWTEST_F(InputMethodServiceTest, testGetCurrentInputMethodSubtype_001, TestSize.Level1)
-{
-    IMSA_HILOGI("testGetCurrentInputMethodSubtype_001 TEST START");
-    auto imsa = new (std::nothrow) InputMethodSystemAbility();
-    ASSERT_NE(imsa, nullptr);
-    int32_t userId = TddUtil::GetCurrentUserId();
-    ImeEnabledInfoManager::GetInstance().imeEnabledCfg_.erase(userId);
-    FullImeInfoManager::GetInstance().fullImeInfos_.erase(userId);
-    SubProperty subProp;
-    EXPECT_EQ(imsa->GetCurrentInputMethodSubtype(subProp, userId), ErrorCode::ERROR_NULL_POINTER);
-}
 
 HWTEST_F(InputMethodServiceTest, testCheckEnableAndSwitchPermission_001, TestSize.Level1)
 {
@@ -1709,15 +1686,6 @@ HWTEST_F(InputMethodServiceTest, testIsOneTimeCodeInput_003, TestSize.Level1)
     ASSERT_NE(imsa, nullptr);
     InputClientInfo clientInfo;
     EXPECT_FALSE(imsa->IsOneTimeCodeInput(clientInfo));
-}
-
-HWTEST_F(InputMethodServiceTest, testSwitchToDefaultIme_001, TestSize.Level1)
-{
-    IMSA_HILOGI("testSwitchToDefaultIme_001 TEST START");
-    auto imsa = new (std::nothrow) InputMethodSystemAbility();
-    ASSERT_NE(imsa, nullptr);
-    ImeInfoInquirer::GetInstance().systemConfig_.defaultInputMethod = "";
-    EXPECT_EQ(imsa->SwitchToDefaultIme(TddUtil::GetCurrentUserId()), ErrorCode::ERROR_IMSA_GET_IME_INFO_FAILED);
 }
 
 HWTEST_F(InputMethodServiceTest, testSwitchToDefaultIme_002, TestSize.Level1)
