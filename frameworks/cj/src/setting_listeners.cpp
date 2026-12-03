@@ -26,11 +26,9 @@ std::shared_ptr<CJGetInputMethodSetting> CJGetInputMethodSetting::inputMethod_{ 
 
 std::shared_ptr<CJGetInputMethodSetting> CJGetInputMethodSetting::GetIMSInstance()
 {
+    std::lock_guard<std::mutex> lock(msMutex_);
     if (inputMethod_ == nullptr) {
-        std::lock_guard<std::mutex> lock(msMutex_);
-        if (inputMethod_ == nullptr) {
-            inputMethod_ = std::make_shared<CJGetInputMethodSetting>();
-        }
+        inputMethod_ = std::make_shared<CJGetInputMethodSetting>();
     }
     return inputMethod_;
 }
