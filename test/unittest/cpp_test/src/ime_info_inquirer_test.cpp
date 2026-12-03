@@ -565,13 +565,14 @@ HWTEST_F(ImeInfoInquirerTest, ExamModeManager_InitFromPersistedData_001, TestSiz
     auto &examMgr = ExamModeManager::GetInstance();
     bool origExamMode = examMgr.IsExamMode();
     examMgr.ClearPreviousIme();
+    examMgr.InitFromPersistedData();
     examMgr.SetExamMode(true);
     examMgr.SavePreviousIme("com.test.persist", "subPersist");
     examMgr.InitFromPersistedData();
     EXPECT_FALSE(examMgr.IsExamMode());
+    EXPECT_TRUE(examMgr.NeedsRestoreOnBoot());
     EXPECT_EQ(examMgr.GetPreviousImeBundleName(), "com.test.persist");
     EXPECT_EQ(examMgr.GetPreviousImeSubName(), "subPersist");
-    EXPECT_TRUE(examMgr.NeedsRestoreOnBoot());
     examMgr.SetExamMode(origExamMode);
     examMgr.ClearPreviousIme();
     examMgr.InitFromPersistedData();
@@ -589,7 +590,6 @@ HWTEST_F(ImeInfoInquirerTest, ExamModeManager_InitFromPersistedData_002, TestSiz
     auto &examMgr = ExamModeManager::GetInstance();
     bool origExamMode = examMgr.IsExamMode();
     examMgr.ClearPreviousIme();
-    examMgr.SetExamMode(false);
     examMgr.InitFromPersistedData();
     EXPECT_FALSE(examMgr.IsExamMode());
     EXPECT_EQ(examMgr.GetPreviousImeBundleName(), "");
