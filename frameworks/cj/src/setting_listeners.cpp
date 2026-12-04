@@ -21,18 +21,10 @@
 
 namespace OHOS::MiscServices {
 
-std::mutex CJGetInputMethodSetting::msMutex_;
-std::shared_ptr<CJGetInputMethodSetting> CJGetInputMethodSetting::inputMethod_{ nullptr };
-
 std::shared_ptr<CJGetInputMethodSetting> CJGetInputMethodSetting::GetIMSInstance()
 {
-    if (inputMethod_ == nullptr) {
-        std::lock_guard<std::mutex> lock(msMutex_);
-        if (inputMethod_ == nullptr) {
-            inputMethod_ = std::make_shared<CJGetInputMethodSetting>();
-        }
-    }
-    return inputMethod_;
+    static std::shared_ptr<CJGetInputMethodSetting> instance = std::make_shared<CJGetInputMethodSetting>();
+    return instance;
 }
 
 int32_t CJGetInputMethodSetting::Subscribe(uint32_t type, void (*func)(CInputMethodProperty, CInputMethodSubtype))
