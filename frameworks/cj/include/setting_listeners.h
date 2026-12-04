@@ -33,8 +33,6 @@ namespace OHOS::MiscServices {
         void OnImeChangeWithUserId(const Property &property, const SubProperty &subProperty, int32_t userId) override;
 
     private:
-        static std::mutex msMutex_;
-        static std::shared_ptr<CJGetInputMethodSetting> inputMethod_;
         std::mutex operationMutex_;
         std::mutex callbackMutex_;
         std::function<void(CInputMethodProperty, CInputMethodSubtype)> callback = nullptr;
