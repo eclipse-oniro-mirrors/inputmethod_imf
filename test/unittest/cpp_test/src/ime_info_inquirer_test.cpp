@@ -555,7 +555,7 @@ HWTEST_F(ImeInfoInquirerTest, SaveAndRestorePreviousIme_001, TestSize.Level0)
 
 /**
  * @tc.name: ExamModeManager_InitFromPersistedData_001
- * @tc.desc: InitFromPersistedData does not crash and resets to defaults when no data persisted
+ * @tc.desc: InitFromPersistedData preserves previous IME and sets needsRestoreOnBoot when previous IME exists
  * @tc.type: FUNC
  * @tc.require:
  */
@@ -564,16 +564,63 @@ HWTEST_F(ImeInfoInquirerTest, ExamModeManager_InitFromPersistedData_001, TestSiz
     IMSA_HILOGI("ExamModeManager_InitFromPersistedData_001 start");
     auto &examMgr = ExamModeManager::GetInstance();
     bool origExamMode = examMgr.IsExamMode();
-    std::string origBundle = examMgr.GetPreviousImeBundleName();
-    std::string origSub = examMgr.GetPreviousImeSubName();
+    examMgr.ClearPreviousIme();
+    examMgr.InitFromPersistedData();
     examMgr.SetExamMode(true);
     examMgr.SavePreviousIme("com.test.persist", "subPersist");
     examMgr.InitFromPersistedData();
     EXPECT_FALSE(examMgr.IsExamMode());
-    EXPECT_EQ(examMgr.GetPreviousImeBundleName(), "");
-    EXPECT_EQ(examMgr.GetPreviousImeSubName(), "");
+    EXPECT_TRUE(examMgr.NeedsRestoreOnBoot());
+    EXPECT_EQ(examMgr.GetPreviousImeBundleName(), "com.test.persist");
+    EXPECT_EQ(examMgr.GetPreviousImeSubName(), "subPersist");
     examMgr.SetExamMode(origExamMode);
     examMgr.ClearPreviousIme();
+    examMgr.InitFromPersistedData();
+}
+
+/**
+ * @tc.name: ExamModeManager_InitFromPersistedData_002
+ * @tc.desc: InitFromPersistedData clears previous IME and keeps needsRestoreOnBoot false when no previous IME
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(ImeInfoInquirerTest, ExamModeManager_InitFromPersistedData_002, TestSize.Level0)
+{
+    IMSA_HILOGI("ExamModeManager_InitFromPersistedData_002 start");
+    auto &examMgr = ExamModeManager::GetInstance();
+    bool origExamMode = examMgr.IsExamMode();
+    examMgr.ClearPreviousIme();
+    examMgr.SetExamMode(false);
+    examMgr.InitFromPersistedData();
+    EXPECT_FALSE(examMgr.IsExamMode());
+    EXPECT_EQ(examMgr.GetPreviousImeBundleName(), "");
+    EXPECT_EQ(examMgr.GetPreviousImeSubName(), "");
+    EXPECT_FALSE(examMgr.NeedsRestoreOnBoot());
+    examMgr.SetExamMode(origExamMode);
+}
+
+/**
+ * @tc.name: ExamModeManager_NeedsRestoreOnBoot_001
+ * @tc.desc: NeedsRestoreOnBoot returns true after InitFromPersistedData with previous IME, false without
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(ImeInfoInquirerTest, ExamModeManager_NeedsRestoreOnBoot_001, TestSize.Level0)
+{
+    IMSA_HILOGI("ExamModeManager_NeedsRestoreOnBoot_001 start");
+    auto &examMgr = ExamModeManager::GetInstance();
+    bool origExamMode = examMgr.IsExamMode();
+    examMgr.ClearPreviousIme();
+    examMgr.InitFromPersistedData();
+    EXPECT_FALSE(examMgr.NeedsRestoreOnBoot());
+    examMgr.SavePreviousIme("com.test.restore", "subRestore");
+    examMgr.InitFromPersistedData();
+    EXPECT_TRUE(examMgr.NeedsRestoreOnBoot());
+    EXPECT_EQ(examMgr.GetPreviousImeBundleName(), "com.test.restore");
+    examMgr.ClearPreviousIme();
+    examMgr.InitFromPersistedData();
+    EXPECT_FALSE(examMgr.NeedsRestoreOnBoot());
+    examMgr.SetExamMode(origExamMode);
 }
 
 /**

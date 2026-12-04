@@ -21,6 +21,7 @@
 #include <string>
 #include <utility>
 
+#include "cJSON.h"
 #include "global.h"
 
 namespace OHOS {
@@ -30,6 +31,7 @@ public:
     static constexpr const char *EXAM_MODE_KEY = "settings.inputmethod.exam_mode";
     static ExamModeManager &GetInstance();
     void InitFromPersistedData();
+    bool InitFromPersistedData(int32_t userId);
     bool IsExamMode();
     void SetExamMode(bool isExamMode);
     void SavePreviousIme(const std::string &bundleName, const std::string &subName);
@@ -37,13 +39,17 @@ public:
     std::string GetPreviousImeBundleName();
     std::string GetPreviousImeSubName();
     void ClearPreviousIme();
+    bool NeedsRestoreOnBoot();
 
 private:
     ExamModeManager() = default;
     ~ExamModeManager() = default;
     void Persist();
     bool LoadFromPersistedData();
+    bool ReadPersistedValue(std::string &value);
+    void ReadPreviousImeFromJson(cJSON *root);
     std::atomic<bool> isExamMode_ { false };
+    bool needsRestoreOnBoot_ { false };
     std::mutex previousImeMutex_;
     std::string previousImeBundleName_;
     std::string previousImeSubName_;

@@ -2892,6 +2892,36 @@ void InputMethodSystemAbility::HandleDataShareReady()
     ExamModeManager::GetInstance().InitFromPersistedData();
     FullImeInfoManager::GetInstance().Init();
     NumkeyAppsManager::GetInstance().Init(OsAccountAdapter::GetMainAccountId());
+    RestorePreviousImeAfterReboot();
+}
+
+void InputMethodSystemAbility::RestorePreviousImeAfterReboot()
+{
+    if (!ExamModeManager::GetInstance().NeedsRestoreOnBoot()) {
+        return;
+    }
+    auto accounts = OsAccountAdapter::GetForegroundOsAccountIds();
+    for (auto userId : accounts) {
+        IMSA_HILOGI("restore previous ime after reboot, userId: %{public}d", userId);
+        std::string previousBundleName;
+        std::string previousSubName;
+        ExamModeManager::GetInstance().GetPreviousIme(previousBundleName, previousSubName);
+        if (previousBundleName.empty()) {
+            continue;
+        }
+        EnabledStatus status = EnabledStatus::DISABLED;
+        auto ret = ImeEnabledInfoManager::GetInstance().GetEnabledState(userId, previousBundleName, status);
+        auto info = ImeInfoInquirer::GetInstance().GetImeInfo(userId, previousBundleName, previousSubName);
+        if (ret != ErrorCode::NO_ERROR || status == EnabledStatus::DISABLED || info == nullptr) {
+            IMSA_HILOGW("previous ime %{public}s unavailable, skip cfg restore", previousBundleName.c_str());
+            continue;
+        }
+        std::string targetImeName = info->prop.name + "/" + info->prop.id;
+        ImeEnabledInfoManager::GetInstance().SetCurrentIme(userId, targetImeName, previousSubName, true);
+        IMSA_HILOGI("restored ime cfg to %{public}s after reboot", targetImeName.c_str());
+    }
+    ExamModeManager::GetInstance().ClearPreviousIme();
+    ExamModeManager::GetInstance().SetExamMode(false);
 }
 // LCOV_EXCL_START
 int32_t InputMethodSystemAbility::InitAccountMonitor()
