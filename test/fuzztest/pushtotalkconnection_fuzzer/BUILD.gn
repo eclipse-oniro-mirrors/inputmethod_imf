@@ -37,9 +37,16 @@ ohos_fuzztest("PushToTalkConnectionFuzzTest") {
     "-fno-omit-frame-pointer",
   ]
 
-  sources = [ "pushtotalkconnection_fuzzer.cpp" ]
+  sources = [ 
+    "${inputmethod_path}/frameworks/native/inputmethod_controller/src/input_client_info.cpp",
+    "${inputmethod_path}/frameworks/native/inputmethod_controller/src/input_method_utils.cpp",
+    "pushtotalkconnection_fuzzer.cpp" 
+  ]
 
-  deps = [ "${inputmethod_path}/services:inputmethod_service_static" ]
+  deps = [ 
+    "${inputmethod_path}/common:inputmethod_common",
+    "${inputmethod_path}/services:inputmethod_service_static",
+  ]
 
   external_deps = [
     "ability_runtime:ability_connect_callback_stub",
@@ -49,6 +56,7 @@ ohos_fuzztest("PushToTalkConnectionFuzzTest") {
     "c_utils:utils",
     "eventhandler:libeventhandler",
     "hilog:libhilog",
+    "input:libmmi-client",
     "ipc:ipc_single",
     "samgr:samgr_proxy",
     "icu:shared_icuuc",
