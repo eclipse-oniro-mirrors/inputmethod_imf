@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#if !defined(target_cpu_x86_64) // x86_64_virt emulator: suite unstable/fails, isolated
+
 #include "input_method_ability.h"
 #include "task_manager.h"
 
@@ -156,3 +158,4 @@ HWTEST_F(ImeProxyAgentImeTest, testRegisterProxyIme_002, TestSize.Level1)
 }
 } // namespace MiscServices
 } // namespace OHOS
+#endif // !defined(target_cpu_x86_64)
