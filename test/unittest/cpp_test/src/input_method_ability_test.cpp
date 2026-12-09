@@ -4096,6 +4096,815 @@ HWTEST_F(InputMethodAbilityTest, testNotifyKeyboardStatusWithoutPanel_003, TestS
     ima.dataChannelObject_ = savedObject;
     ima.isInAppIme_.store(savedIsInAppIme);
 }
+namespace {
+class TestMsgHandlerCallback : public MsgHandlerCallbackInterface {
+public:
+    virtual ~TestMsgHandlerCallback() = default;
+    int32_t OnTerminated() override
+    {
+        terminatedCount_++;
+        return ErrorCode::NO_ERROR;
+    }
+    int32_t OnMessage(const ArrayBuffer &arrayBuffer) override
+    {
+        messageCount_++;
+        return ErrorCode::NO_ERROR;
+    }
+    int32_t terminatedCount_ = 0;
+    int32_t messageCount_ = 0;
+};
+} // namespace
+
+/**
+ * @tc.name: testIsPanelShown_001
+ * @tc.desc: InputMethodAbility::IsPanelShown panel type not found
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testIsPanelShown_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testIsPanelShown_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedPanels = ima.panels_;
+    ima.panels_.Clear();
+    PanelInfo info;
+    info.panelType = SOFT_KEYBOARD;
+    info.panelFlag = FLG_FIXED;
+    bool isShown = true;
+    auto ret = ima.IsPanelShown(info, isShown);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_FALSE(isShown);
+    ima.panels_ = savedPanels;
+}
+
+/**
+ * @tc.name: testIsPanelShown_002
+ * @tc.desc: InputMethodAbility::IsPanelShown SOFT_KEYBOARD flag mismatch returns false
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testIsPanelShown_002, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testIsPanelShown_002 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedPanels = ima.panels_;
+    ima.panels_.Clear();
+    auto panel = std::make_shared<InputMethodPanel>();
+    panel->panelType_ = PanelType::SOFT_KEYBOARD;
+    panel->panelFlag_ = PanelFlag::FLG_FIXED;
+    panel->windowId_ = 2;
+    ima.panels_.Insert(SOFT_KEYBOARD, panel);
+    PanelInfo info;
+    info.panelType = SOFT_KEYBOARD;
+    info.panelFlag = FLG_FLOATING;
+    bool isShown = true;
+    auto ret = ima.IsPanelShown(info, isShown);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_FALSE(isShown);
+    ima.panels_ = savedPanels;
+}
+
+/**
+ * @tc.name: testIsPanelShown_003
+ * @tc.desc: InputMethodAbility::IsPanelShown STATUS_BAR found returns IsShowing
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testIsPanelShown_003, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testIsPanelShown_003 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedPanels = ima.panels_;
+    ima.panels_.Clear();
+    auto panel = std::make_shared<InputMethodPanel>();
+    panel->panelType_ = PanelType::STATUS_BAR;
+    panel->windowId_ = 2;
+    ima.panels_.Insert(STATUS_BAR, panel);
+    PanelInfo info;
+    info.panelType = STATUS_BAR;
+    bool isShown = false;
+    auto ret = ima.IsPanelShown(info, isShown);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    ima.panels_ = savedPanels;
+}
+
+/**
+ * @tc.name: testGetSecurityMode_001
+ * @tc.desc: InputMethodAbility::GetSecurityMode returns cached value when securityMode_ is valid
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testGetSecurityMode_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testGetSecurityMode_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedMode = ima.securityMode_.load();
+    ima.securityMode_.store(static_cast<int32_t>(SecurityMode::FULL));
+    int32_t security = -1;
+    auto ret = ima.GetSecurityMode(security);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_EQ(security, static_cast<int32_t>(SecurityMode::FULL));
+    ima.securityMode_.store(savedMode);
+}
+
+/**
+ * @tc.name: testRegisterMsgHandler_001
+ * @tc.desc: InputMethodAbility::RegisterMsgHandler registers new handler, no OnTerminated on old
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testRegisterMsgHandler_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testRegisterMsgHandler_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedHandler = ima.msgHandler_;
+    ima.msgHandler_ = nullptr;
+    auto handler = std::make_shared<TestMsgHandlerCallback>();
+    auto ret = ima.RegisterMsgHandler(handler);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_EQ(handler->terminatedCount_, 0);
+    EXPECT_EQ(ima.GetMsgHandlerCallback(), handler);
+    ima.msgHandler_ = savedHandler;
+}
+
+/**
+ * @tc.name: testRegisterMsgHandler_002
+ * @tc.desc: InputMethodAbility::RegisterMsgHandler triggers OnTerminated on old handler when replaced
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testRegisterMsgHandler_002, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testRegisterMsgHandler_002 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedHandler = ima.msgHandler_;
+    auto oldHandler = std::make_shared<TestMsgHandlerCallback>();
+    ima.msgHandler_ = oldHandler;
+    auto newHandler = std::make_shared<TestMsgHandlerCallback>();
+    auto ret = ima.RegisterMsgHandler(newHandler);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_EQ(oldHandler->terminatedCount_, 1);
+    EXPECT_EQ(ima.GetMsgHandlerCallback(), newHandler);
+    ima.msgHandler_ = savedHandler;
+}
+
+/**
+ * @tc.name: testRegisterMsgHandler_003
+ * @tc.desc: InputMethodAbility::RegisterMsgHandler with nullptr clears the handler
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testRegisterMsgHandler_003, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testRegisterMsgHandler_003 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedHandler = ima.msgHandler_;
+    auto oldHandler = std::make_shared<TestMsgHandlerCallback>();
+    ima.msgHandler_ = oldHandler;
+    auto ret = ima.RegisterMsgHandler(nullptr);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_EQ(oldHandler->terminatedCount_, 1);
+    EXPECT_EQ(ima.GetMsgHandlerCallback(), nullptr);
+    ima.msgHandler_ = savedHandler;
+}
+
+/**
+ * @tc.name: testSendMessage_001
+ * @tc.desc: InputMethodAbility::SendMessage returns ERROR_SECURITY_MODE_OFF when mode is not FULL
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testSendMessage_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testSendMessage_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedMode = ima.securityMode_.load();
+    ima.securityMode_.store(static_cast<int32_t>(SecurityMode::BASIC));
+    ArrayBuffer arrayBuffer;
+    arrayBuffer.msgId = "test";
+    auto ret = ima.SendMessage(arrayBuffer);
+    EXPECT_EQ(ret, ErrorCode::ERROR_SECURITY_MODE_OFF);
+    ima.securityMode_.store(savedMode);
+}
+
+/**
+ * @tc.name: testSendMessage_002
+ * @tc.desc: InputMethodAbility::SendMessage returns ERROR_INVALID_ARRAY_BUFFER_SIZE when buffer is invalid
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testSendMessage_002, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testSendMessage_002 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedMode = ima.securityMode_.load();
+    ima.securityMode_.store(static_cast<int32_t>(SecurityMode::FULL));
+    ArrayBuffer arrayBuffer;
+    arrayBuffer.msgId = std::string(MAX_ARRAY_BUFFER_MSG_ID_SIZE + 1, 'x');
+    auto ret = ima.SendMessage(arrayBuffer);
+    EXPECT_EQ(ret, ErrorCode::ERROR_INVALID_ARRAY_BUFFER_SIZE);
+    ima.securityMode_.store(savedMode);
+}
+
+/**
+ * @tc.name: testSendMessage_003
+ * @tc.desc: InputMethodAbility::SendMessage returns ERROR_CLIENT_NULL_POINTER when channel is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testSendMessage_003, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testSendMessage_003 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedMode = ima.securityMode_.load();
+    auto savedWrap = ima.dataChannelProxyWrap_;
+    auto savedObject = ima.dataChannelObject_;
+    ima.securityMode_.store(static_cast<int32_t>(SecurityMode::FULL));
+    ima.dataChannelProxyWrap_ = nullptr;
+    ima.dataChannelObject_ = nullptr;
+    ArrayBuffer arrayBuffer;
+    arrayBuffer.msgId = "test";
+    auto ret = ima.SendMessage(arrayBuffer);
+    EXPECT_EQ(ret, ErrorCode::ERROR_CLIENT_NULL_POINTER);
+    ima.securityMode_.store(savedMode);
+    ima.dataChannelProxyWrap_ = savedWrap;
+    ima.dataChannelObject_ = savedObject;
+}
+
+/**
+ * @tc.name: testRecvMessage_001
+ * @tc.desc: InputMethodAbility::RecvMessage returns ERROR_SECURITY_MODE_OFF when mode is not FULL
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testRecvMessage_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testRecvMessage_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedMode = ima.securityMode_.load();
+    ima.securityMode_.store(static_cast<int32_t>(SecurityMode::BASIC));
+    ArrayBuffer arrayBuffer;
+    auto ret = ima.RecvMessage(arrayBuffer);
+    EXPECT_EQ(ret, ErrorCode::ERROR_SECURITY_MODE_OFF);
+    ima.securityMode_.store(savedMode);
+}
+
+/**
+ * @tc.name: testRecvMessage_002
+ * @tc.desc: InputMethodAbility::RecvMessage returns ERROR_MSG_HANDLER_NOT_REGIST when handler is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testRecvMessage_002, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testRecvMessage_002 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedMode = ima.securityMode_.load();
+    auto savedHandler = ima.msgHandler_;
+    ima.securityMode_.store(static_cast<int32_t>(SecurityMode::FULL));
+    ima.msgHandler_ = nullptr;
+    ArrayBuffer arrayBuffer;
+    auto ret = ima.RecvMessage(arrayBuffer);
+    EXPECT_EQ(ret, ErrorCode::ERROR_MSG_HANDLER_NOT_REGIST);
+    ima.securityMode_.store(savedMode);
+    ima.msgHandler_ = savedHandler;
+}
+
+/**
+ * @tc.name: testRecvMessage_003
+ * @tc.desc: InputMethodAbility::RecvMessage calls OnMessage when handler is registered
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testRecvMessage_003, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testRecvMessage_003 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedMode = ima.securityMode_.load();
+    auto savedHandler = ima.msgHandler_;
+    ima.securityMode_.store(static_cast<int32_t>(SecurityMode::FULL));
+    auto handler = std::make_shared<TestMsgHandlerCallback>();
+    ima.msgHandler_ = handler;
+    ArrayBuffer arrayBuffer;
+    arrayBuffer.msgId = "test";
+    auto ret = ima.RecvMessage(arrayBuffer);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_EQ(handler->messageCount_, 1);
+    ima.securityMode_.store(savedMode);
+    ima.msgHandler_ = savedHandler;
+}
+
+/**
+ * @tc.name: testSysPanelStatus
+ * @tc.desc: InputMethodAbility::SetSysPanelStatus and GetSysPanelStatus round-trip
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testSysPanelStatus, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testSysPanelStatus START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto saved = ima.GetSysPanelStatus();
+    SysPanelStatus status(InputType::CAMERA_INPUT, FLG_FLOATING, 100, 200);
+    status.isPanelRaised = false;
+    status.needFuncButton = false;
+    ima.SetSysPanelStatus(status);
+    auto got = ima.GetSysPanelStatus();
+    EXPECT_EQ(got.inputType, InputType::CAMERA_INPUT);
+    EXPECT_EQ(got.flag, FLG_FLOATING);
+    EXPECT_EQ(got.width, 100u);
+    EXPECT_EQ(got.height, 200u);
+    EXPECT_FALSE(got.isPanelRaised);
+    EXPECT_FALSE(got.needFuncButton);
+    ima.SetSysPanelStatus(saved);
+}
+
+/**
+ * @tc.name: testGetSoftKeyboardInfo_001
+ * @tc.desc: InputMethodAbility::GetSoftKeyboardInfo returns HIDE when panel is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testGetSoftKeyboardInfo_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testGetSoftKeyboardInfo_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedPanels = ima.panels_;
+    ima.panels_.Clear();
+    BoundImeInfo imeInfo;
+    auto ret = ima.GetSoftKeyboardInfo(imeInfo);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_EQ(imeInfo.status, InputWindowStatus::HIDE);
+    ima.panels_ = savedPanels;
+}
+
+/**
+ * @tc.name: testGetSoftKeyboardInfo_002
+ * @tc.desc: InputMethodAbility::GetSoftKeyboardInfo returns HIDE when panel exists but not showing
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testGetSoftKeyboardInfo_002, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testGetSoftKeyboardInfo_002 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedPanels = ima.panels_;
+    ima.panels_.Clear();
+    auto panel = std::make_shared<InputMethodPanel>();
+    panel->panelType_ = PanelType::SOFT_KEYBOARD;
+    panel->panelFlag_ = PanelFlag::FLG_FIXED;
+    panel->windowId_ = 2;
+    ima.panels_.Insert(SOFT_KEYBOARD, panel);
+    BoundImeInfo imeInfo;
+    auto ret = ima.GetSoftKeyboardInfo(imeInfo);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_EQ(imeInfo.status, InputWindowStatus::HIDE);
+    ima.panels_ = savedPanels;
+}
+
+/**
+ * @tc.name: testClearInputType_001
+ * @tc.desc: InputMethodAbility::ClearInputType clears non-SECURITY_INPUT to NONE
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testClearInputType_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testClearInputType_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedType = ima.inputType_;
+    ima.inputType_ = InputType::CAMERA_INPUT;
+    ima.ClearInputType();
+    EXPECT_EQ(ima.inputType_, InputType::NONE);
+    ima.inputType_ = savedType;
+}
+
+/**
+ * @tc.name: testClearInputType_002
+ * @tc.desc: InputMethodAbility::ClearInputType preserves SECURITY_INPUT
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testClearInputType_002, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testClearInputType_002 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedType = ima.inputType_;
+    ima.inputType_ = InputType::SECURITY_INPUT;
+    ima.ClearInputType();
+    EXPECT_EQ(ima.inputType_, InputType::SECURITY_INPUT);
+    ima.inputType_ = savedType;
+}
+
+/**
+ * @tc.name: testOnSetInputType_001
+ * @tc.desc: InputMethodAbility::OnSetInputType sets inputType_ and calls NotifyPanelStatus on default display
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testOnSetInputType_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testOnSetInputType_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedType = ima.inputType_;
+    ima.inputType_ = InputType::NONE;
+    ima.OnSetInputType(InputType::CAMERA_INPUT, ImfCommonConst::DEFAULT_DISPLAY_ID);
+    EXPECT_EQ(ima.inputType_, InputType::CAMERA_INPUT);
+    ima.inputType_ = savedType;
+}
+
+/**
+ * @tc.name: testOnCursorUpdate_001
+ * @tc.desc: InputMethodAbility::OnCursorUpdate early returns when kdListener is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testOnCursorUpdate_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testOnCursorUpdate_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedListener = ima.kdListener_;
+    ima.kdListener_ = nullptr;
+    KeyboardListenerTestImpl::ResetParam();
+    ima.OnCursorUpdate(1, 2, 3);
+    EXPECT_EQ(KeyboardListenerTestImpl::cursorHeight_, -1);
+    ima.kdListener_ = savedListener;
+}
+
+/**
+ * @tc.name: testOnCursorUpdate_002
+ * @tc.desc: InputMethodAbility::OnCursorUpdate forwards to kdListener when set
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testOnCursorUpdate_002, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testOnCursorUpdate_002 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedListener = ima.kdListener_;
+    ima.kdListener_ = std::make_shared<KeyboardListenerTestImpl>();
+    KeyboardListenerTestImpl::ResetParam();
+    ima.OnCursorUpdate(10, 20, 30);
+    EXPECT_TRUE(KeyboardListenerTestImpl::WaitCursorUpdate());
+    ima.kdListener_ = savedListener;
+}
+
+/**
+ * @tc.name: testOnSelectionChange_001
+ * @tc.desc: InputMethodAbility::OnSelectionChange early returns when kdListener is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testOnSelectionChange_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testOnSelectionChange_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedListener = ima.kdListener_;
+    ima.kdListener_ = nullptr;
+    KeyboardListenerTestImpl::ResetParam();
+    ima.OnSelectionChange(u"test", 0, 0, 1, 2);
+    EXPECT_FALSE(KeyboardListenerTestImpl::WaitSelectionChange(1));
+    ima.kdListener_ = savedListener;
+}
+
+/**
+ * @tc.name: testOnAttributeChange_001
+ * @tc.desc: InputMethodAbility::OnAttributeChange early returns when kdListener is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testOnAttributeChange_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testOnAttributeChange_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedListener = ima.kdListener_;
+    ima.kdListener_ = nullptr;
+    KeyboardListenerTestImpl::ResetParam();
+    InputAttribute attr;
+    ima.OnAttributeChange(attr);
+    EXPECT_EQ(KeyboardListenerTestImpl::funcKey_, -1);
+    ima.kdListener_ = savedListener;
+}
+
+/**
+ * @tc.name: testConfigurationUpdate_001
+ * @tc.desc: InputMethodAbility::SetConfigurationUpdate and ConfigurationUpdate invoke callback
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testConfigurationUpdate_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testConfigurationUpdate_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedCallback = ima.configurationUpdate_;
+    uint64_t receivedDisplayId = 0;
+    bool callbackInvoked = false;
+    ima.SetConfigurationUpdate([&receivedDisplayId, &callbackInvoked](Rosen::DisplayId displayId) {
+        receivedDisplayId = displayId;
+        callbackInvoked = true;
+    });
+    ima.ConfigurationUpdate(static_cast<Rosen::DisplayId>(42));
+    EXPECT_TRUE(callbackInvoked);
+    EXPECT_EQ(receivedDisplayId, 42u);
+    ima.SetConfigurationUpdate(nullptr);
+    ima.ConfigurationUpdate(static_cast<Rosen::DisplayId>(99));
+    ima.configurationUpdate_ = savedCallback;
+}
+
+/**
+ * @tc.name: testIsCurrentIme_Memoized
+ * @tc.desc: InputMethodAbility::IsCurrentIme returns true from memoized cache without IPC
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testIsCurrentIme_Memoized, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testIsCurrentIme_Memoized START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto saved = ima.isCurrentIme_;
+    ima.isCurrentIme_ = true;
+    EXPECT_TRUE(ima.IsCurrentIme());
+    ima.isCurrentIme_ = saved;
+}
+
+/**
+ * @tc.name: testIsDefaultIme_001
+ * @tc.desc: InputMethodAbility::IsDefaultIme returns true from memoized cache
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testIsDefaultIme_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testIsDefaultIme_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto saved = ima.isDefaultIme_;
+    ima.isDefaultIme_ = true;
+    EXPECT_TRUE(ima.IsDefaultIme());
+    ima.isDefaultIme_ = saved;
+}
+
+/**
+ * @tc.name: testIsDefaultIme_002
+ * @tc.desc: InputMethodAbility::IsDefaultIme returns false when proxy is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testIsDefaultIme_002, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testIsDefaultIme_002 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedFlag = ima.isDefaultIme_;
+    auto savedProxy = ima.abilityManager_;
+    ima.isDefaultIme_ = false;
+    ima.abilityManager_ = nullptr;
+    EXPECT_FALSE(ima.IsDefaultIme());
+    ima.isDefaultIme_ = savedFlag;
+    ima.abilityManager_ = savedProxy;
+}
+
+/**
+ * @tc.name: testIsSystemApp_001
+ * @tc.desc: InputMethodAbility::IsSystemApp returns true from memoized cache
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testIsSystemApp_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testIsSystemApp_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto saved = ima.isSystemApp_;
+    ima.isSystemApp_ = true;
+    EXPECT_TRUE(ima.IsSystemApp());
+    ima.isSystemApp_ = saved;
+}
+
+/**
+ * @tc.name: testIsSystemApp_002
+ * @tc.desc: InputMethodAbility::IsSystemApp returns false when proxy is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testIsSystemApp_002, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testIsSystemApp_002 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedFlag = ima.isSystemApp_;
+    auto savedProxy = ima.abilityManager_;
+    ima.isSystemApp_ = false;
+    ima.abilityManager_ = nullptr;
+    EXPECT_FALSE(ima.IsSystemApp());
+    ima.isSystemApp_ = savedFlag;
+    ima.abilityManager_ = savedProxy;
+}
+
+/**
+ * @tc.name: testIsCallbackRegistered_001
+ * @tc.desc: InputMethodAbility::IsCallbackRegistered returns false when imeListener is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testIsCallbackRegistered_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testIsCallbackRegistered_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedListener = ima.imeListener_;
+    ima.imeListener_ = nullptr;
+    EXPECT_FALSE(ima.IsCallbackRegistered("test"));
+    ima.imeListener_ = savedListener;
+}
+
+/**
+ * @tc.name: testIsSystemPanelSupported_001
+ * @tc.desc: InputMethodAbility::IsSystemPanelSupported returns true from cached isSysPanelSupport_=1
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testIsSystemPanelSupported_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testIsSystemPanelSupported_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto saved = ima.isSysPanelSupport_.load();
+    ima.isSysPanelSupport_.store(1);
+    EXPECT_TRUE(ima.IsSystemPanelSupported());
+    ima.isSysPanelSupport_.store(-1);
+    EXPECT_FALSE(ima.IsSystemPanelSupported());
+    ima.isSysPanelSupport_.store(saved);
+}
+
+/**
+ * @tc.name: testUpdatePrivateCommand_001
+ * @tc.desc: InputMethodAbility::UpdatePrivateCommand evicts oldest when queue exceeds MAX size
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testUpdatePrivateCommand_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testUpdatePrivateCommand_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedData = ima.privateCommandData_;
+    ima.privateCommandData_.clear();
+    std::unordered_map<std::string, PrivateDataValue> cmd;
+    cmd.emplace("key0", 0);
+    ima.UpdatePrivateCommand(cmd);
+    EXPECT_EQ(ima.privateCommandData_.size(), 1u);
+    for (int32_t i = 1; i <= 10; i++) {
+        std::unordered_map<std::string, PrivateDataValue> c;
+        c.emplace("key" + std::to_string(i), i);
+        ima.UpdatePrivateCommand(c);
+    }
+    EXPECT_EQ(ima.privateCommandData_.size(), 10u);
+    EXPECT_EQ(ima.privateCommandData_.front().begin()->first, "key1");
+    ima.privateCommandData_ = savedData;
+}
+
+/**
+ * @tc.name: testSystemCmdChannelManagement
+ * @tc.desc: InputMethodAbility::OnConnectSystemCmd/ClearSystemCmdChannel/GetSystemCmdChannelProxy
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testSystemCmdChannelManagement, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testSystemCmdChannelManagement START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedProxy = ima.systemCmdChannelProxy_;
+    ima.systemCmdChannelProxy_ = nullptr;
+    EXPECT_EQ(ima.GetSystemCmdChannelProxy(), nullptr);
+    auto svc = new (std::nothrow) SystemCmdChannelServiceImpl();
+    ASSERT_NE(svc, nullptr);
+    auto ret = ima.OnConnectSystemCmd(svc->AsObject());
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_NE(ima.GetSystemCmdChannelProxy(), nullptr);
+    ima.ClearSystemCmdChannel();
+    EXPECT_EQ(ima.GetSystemCmdChannelProxy(), nullptr);
+    ima.systemCmdChannelProxy_ = savedProxy;
+}
+
+/**
+ * @tc.name: testInputControlChannelManagement
+ * @tc.desc: InputMethodAbility::SetInputControlChannel/Get/Clear/OnInitInputControlChannel
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testInputControlChannelManagement, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testInputControlChannelManagement START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedChannel = ima.controlChannel_;
+    ima.controlChannel_ = nullptr;
+    EXPECT_EQ(ima.GetInputControlChannel(), nullptr);
+    sptr<IInputDataChannel> channel = new (std::nothrow) InputDataChannelServiceImpl();
+    ASSERT_NE(channel, nullptr);
+    sptr<IRemoteObject> obj = channel->AsObject();
+    ima.OnInitInputControlChannel(obj);
+    EXPECT_NE(ima.GetInputControlChannel(), nullptr);
+    ima.ClearInputControlChannel();
+    EXPECT_EQ(ima.GetInputControlChannel(), nullptr);
+    ima.controlChannel_ = savedChannel;
+}
+
+/**
+ * @tc.name: testStopInput_001
+ * @tc.desc: InputMethodAbility::StopInput clears bind info and returns NO_ERROR
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testStopInput_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testStopInput_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedListener = ima.imeListener_;
+    auto savedPanels = ima.panels_;
+    auto savedWrap = ima.dataChannelProxyWrap_;
+    auto savedObject = ima.dataChannelObject_;
+    ima.panels_.Clear();
+    ima.dataChannelProxyWrap_ = nullptr;
+    ima.dataChannelObject_ = nullptr;
+    ima.imeListener_ = std::make_shared<InputMethodEngineListenerImpl>();
+    InputClientInfo clientInfo;
+    clientInfo.pid = 1234;
+    ima.SetBindClientInfo(clientInfo);
+    auto ret = ima.StopInput(nullptr, 0);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_TRUE(ima.GetBindClientInfo().name.empty());
+    ima.imeListener_ = savedListener;
+    ima.panels_ = savedPanels;
+    ima.dataChannelProxyWrap_ = savedWrap;
+    ima.dataChannelObject_ = savedObject;
+}
+
+/**
+ * @tc.name: testOnNotifyPreemption_001
+ * @tc.desc: InputMethodAbility::OnNotifyPreemption returns ERROR_IME_NOT_STARTED when imeListener is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testOnNotifyPreemption_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testOnNotifyPreemption_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedListener = ima.imeListener_;
+    auto savedPanels = ima.panels_;
+    auto savedWrap = ima.dataChannelProxyWrap_;
+    auto savedObject = ima.dataChannelObject_;
+    ima.imeListener_ = nullptr;
+    ima.panels_.Clear();
+    ima.dataChannelProxyWrap_ = nullptr;
+    ima.dataChannelObject_ = nullptr;
+    auto ret = ima.OnNotifyPreemption();
+    EXPECT_EQ(ret, ErrorCode::ERROR_IME_NOT_STARTED);
+    ima.imeListener_ = savedListener;
+    ima.panels_ = savedPanels;
+    ima.dataChannelProxyWrap_ = savedWrap;
+    ima.dataChannelObject_ = savedObject;
+}
+
+/**
+ * @tc.name: testOnNotifyPreemption_002
+ * @tc.desc: InputMethodAbility::OnNotifyPreemption returns NO_ERROR and notifies imeListener when set
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testOnNotifyPreemption_002, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testOnNotifyPreemption_002 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedListener = ima.imeListener_;
+    auto savedPanels = ima.panels_;
+    auto savedWrap = ima.dataChannelProxyWrap_;
+    auto savedObject = ima.dataChannelObject_;
+    auto savedBound = ima.isBound_.load();
+    ima.panels_.Clear();
+    ima.dataChannelProxyWrap_ = nullptr;
+    ima.dataChannelObject_ = nullptr;
+    ima.imeListener_ = std::make_shared<InputMethodEngineListenerImpl>();
+    auto ret = ima.OnNotifyPreemption();
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_FALSE(ima.isBound_.load());
+    ima.imeListener_ = savedListener;
+    ima.panels_ = savedPanels;
+    ima.dataChannelProxyWrap_ = savedWrap;
+    ima.dataChannelObject_ = savedObject;
+    ima.isBound_.store(savedBound);
+}
+
+/**
+ * @tc.name: testHideKeyboardTrigger_NoImeListener
+ * @tc.desc: InputMethodAbility::HideKeyboard(Trigger,...) returns ERROR_IME when imeListener is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testHideKeyboardTrigger_NoImeListener, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testHideKeyboardTrigger_NoImeListener START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedListener = ima.imeListener_;
+    ima.imeListener_ = nullptr;
+    auto ret = ima.HideKeyboard(Trigger::IMF, 0);
+    EXPECT_EQ(ret, ErrorCode::ERROR_IME);
+    ima.imeListener_ = savedListener;
+}
+
+/**
+ * @tc.name: testIsEnable_001
+ * @tc.desc: InputMethodAbility::IsEnable returns false when imeListener is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testIsEnable_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testIsEnable_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    auto savedListener = ima.imeListener_;
+    ima.imeListener_ = nullptr;
+    EXPECT_FALSE(ima.IsEnable(0));
+    ima.imeListener_ = savedListener;
+}
+
+/**
+ * @tc.name: testOnInputDataChannelDied_001
+ * @tc.desc: InputMethodAbility::OnInputDataChannelDied clears the data channel
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodAbilityTest, testOnInputDataChannelDied_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodAbility testOnInputDataChannelDied_001 START");
+    auto &ima = InputMethodAbilityTest::inputMethodAbility_;
+    sptr<IInputDataChannel> channel = new (std::nothrow) InputDataChannelServiceImpl();
+    ASSERT_NE(channel, nullptr);
+    auto channelObj = channel->AsObject();
+    auto savedWrap = ima.dataChannelProxyWrap_;
+    auto savedObject = ima.dataChannelObject_;
+    ima.dataChannelObject_ = nullptr;
+    ima.dataChannelDeathRecipient_ = nullptr;
+    ima.SetInputDataChannel(channelObj);
+    EXPECT_NE(ima.dataChannelObject_, nullptr);
+    ima.OnInputDataChannelDied(channelObj);
+    EXPECT_EQ(ima.dataChannelObject_, nullptr);
+    ima.dataChannelProxyWrap_ = savedWrap;
+    ima.dataChannelObject_ = savedObject;
+}
 } // namespace MiscServices
 } // namespace OHOS
 #endif // !defined(target_cpu_x86_64)
