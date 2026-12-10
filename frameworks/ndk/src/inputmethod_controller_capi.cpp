@@ -175,11 +175,21 @@ static TextConfig ConstructTextConfig(const InputMethod_TextConfig &config)
     textConfig.positionY = config.avoidInfo.positionY;
     textConfig.height = config.avoidInfo.height;
     auto placeholderLength = config.placeholderLength;
-    if (placeholderLength >0 &&  config.placeholder[placeholderLength - 1] == UTF16_ENDING_SYMBOL) {
-        placeholderLength = placeholderLength -1;
+    if (placeholderLength > MAX_PLACEHOLDER_INPUT_SIZE) {
+        IMSA_HILOGE("placeholderLength %{public}zu exceeds max %{public}zu, clamped.",
+            placeholderLength, MAX_PLACEHOLDER_INPUT_SIZE);
+        placeholderLength = MAX_PLACEHOLDER_INPUT_SIZE;
+    }
+    if (placeholderLength > 0 && config.placeholder[placeholderLength - 1] == UTF16_ENDING_SYMBOL) {
+        placeholderLength = placeholderLength - 1;
     }
     auto abilityNameLength = config.abilityNameLength;
-    if (abilityNameLength >0 && config.abilityName[abilityNameLength - 1] == UTF16_ENDING_SYMBOL) {
+    if (abilityNameLength > MAX_ABILITY_NAME_INPUT_SIZE) {
+        IMSA_HILOGE("abilityNameLength %{public}zu exceeds max %{public}zu, clamped.",
+            abilityNameLength, MAX_ABILITY_NAME_INPUT_SIZE);
+        abilityNameLength = MAX_ABILITY_NAME_INPUT_SIZE;
+    }
+    if (abilityNameLength > 0 && config.abilityName[abilityNameLength - 1] == UTF16_ENDING_SYMBOL) {
         abilityNameLength = abilityNameLength - 1;
     }
     textConfig.inputAttribute.placeholder = std::u16string(config.placeholder, placeholderLength);
