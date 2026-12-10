@@ -69,8 +69,8 @@ struct Index {
               .borderRadius(10)
               .backgroundColor($r('app.color.btn_default'))
               .onClick(async () => {
-                if (this.propertyMap.has(item)) {
-                  let prop = this.propertyMap.get(item);
+                let prop = this.propertyMap.get(item);
+                if (prop) {
                   this.chooseInputMethods(prop);
                 }
               })
@@ -94,12 +94,10 @@ struct Index {
         context?.terminateSelf();
       }, EXIT_TIME);
     }).catch((err: BusinessError) => {
-      if (!err) {
-        console.log(this.TAG + 'switchInputMethod failed,' + JSON.stringify(err));
-        prompt.showToast({
-          message: 'switch failed', duration: 200
-        });
-      }
+      console.log(this.TAG + 'switchInputMethod failed,' + JSON.stringify(err));
+      prompt.showToast({
+        message: 'switch failed', duration: 200
+      });
     });
   }
 }
