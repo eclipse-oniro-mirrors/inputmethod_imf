@@ -3091,5 +3091,109 @@ HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_ClampBothLengthsOver
     OH_TextEditorProxy_Destroy(textEditorProxy);
     OH_AttachOptions_Destroy(options);
 }
+
+/**
+ * @tc.name: ConstructTextConfig_PlaceholderLengthZero_001
+ * @tc.desc: placeholderLength == 0 short-circuits the ending-symbol check, no OOB read.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_PlaceholderLengthZero_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_PlaceholderLengthZero_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        config->placeholderLength = 0;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
+
+/**
+ * @tc.name: ConstructTextConfig_PlaceholderNoEndingSymbol_001
+ * @tc.desc: placeholderLength points to a non-null-terminator char; ending-symbol check is false.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_PlaceholderNoEndingSymbol_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_PlaceholderNoEndingSymbol_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        std::u16string placeholder = u"test placeholder";
+        OH_TextConfig_SetPlaceholder(config, placeholder.data(), placeholder.size());
+        config->placeholderLength = 3;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
+
+/**
+ * @tc.name: ConstructTextConfig_AbilityNameLengthZero_001
+ * @tc.desc: abilityNameLength == 0 short-circuits the ending-symbol check, no OOB read.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_AbilityNameLengthZero_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_AbilityNameLengthZero_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        config->abilityNameLength = 0;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
+
+/**
+ * @tc.name: ConstructTextConfig_AbilityNameNoEndingSymbol_001
+ * @tc.desc: abilityNameLength points to a non-null-terminator char; ending-symbol check is false.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_AbilityNameNoEndingSymbol_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_AbilityNameNoEndingSymbol_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        std::u16string abilityName = u"test ability name";
+        OH_TextConfig_SetAbilityName(config, abilityName.data(), abilityName.size());
+        config->abilityNameLength = 3;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
 } // namespace MiscServices
 } // namespace OHOS
