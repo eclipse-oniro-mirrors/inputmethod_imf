@@ -18,9 +18,7 @@ group("input_method_choose_dialog") {
   deps = [ ":input_method_choose_hap" ]
 }
 
-ohos_hap("input_method_choose_hap") {
-  hap_profile = "entry/src/main/module.json"
-
+ohos_app("input_method_choose_hap") {
   deps = [
     ":input_method_choose_dialog_js_assets",
     ":input_method_choose_dialog_resources",
@@ -32,10 +30,15 @@ ohos_hap("input_method_choose_hap") {
   part_name = "imf"
   publicity_file = "${inputmethod_path}/publicity.xml"
   module_install_dir = "app/com.ohos.inputmethodchoosedialog"
+  assemble_type = "assembleHap"
+  js_build_mode = "release"
+  build_level = "module"
+  build_modules = [ "entry" ]
+  sdk_home = "//prebuilts/ohos-sdk/linux"
+  sdk_type_name = [ "sdk.dir" ]
 }
 
 ohos_js_assets("input_method_choose_dialog_js_assets") {
-  hap_profile = "entry/src/main/module.json"
   ets2abc = true
   source_dir = "entry/src/main/ets"
 }
