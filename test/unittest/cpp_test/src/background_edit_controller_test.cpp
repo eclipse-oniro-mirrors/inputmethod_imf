@@ -19,6 +19,7 @@
 
 #include "input_client_info.h"
 #include "input_client_service_impl.h"
+#include "input_method_agent_service_impl.h"
 #include "input_method_controller.h"
 #include "tdd_util.h"
 #include "text_listener.h"
@@ -90,12 +91,45 @@ HWTEST_F(BackgroundEditControllerTest, WaitForAttachReady_Timeout_001, TestSize.
     EXPECT_FALSE(controller->attachReady_.load());
 }
 
-HWTEST_F(BackgroundEditControllerTest, GetAgentWithTriggerAttach_AgentNotNull_001, TestSize.Level0)
+HWTEST_F(BackgroundEditControllerTest, TriggerAttachIfNeeded_NotBound_001, TestSize.Level0)
 {
     auto controller = InputMethodController::GetInstance();
     ASSERT_NE(controller, nullptr);
-    auto agent = controller->GetAgentWithTriggerAttach();
-    EXPECT_EQ(agent, nullptr);
+    controller->isBound_.store(false);
+    controller->TriggerAttachIfNeeded();
+    EXPECT_FALSE(controller->isBound_.load());
+}
+
+HWTEST_F(BackgroundEditControllerTest, TriggerAttachIfNeeded_AgentNotNull_001, TestSize.Level0)
+{
+    auto controller = InputMethodController::GetInstance();
+    ASSERT_NE(controller, nullptr);
+    controller->ClearAgentInfo();
+    controller->isBound_.store(true);
+    controller->clientInfo_.state = ClientState::ACTIVE;
+    sptr<IInputMethodAgent> agent = new (std::nothrow) InputMethodAgentServiceImpl();
+    ASSERT_NE(agent, nullptr);
+    controller->SetAgent(agent->AsObject(), "");
+    EXPECT_EQ(controller->agentInfoList_.size(), 1u);
+    controller->TriggerAttachIfNeeded();
+    EXPECT_TRUE(controller->isBound_.load());
+    EXPECT_EQ(controller->agentInfoList_.size(), 1u);
+    controller->ClearAgentInfo();
+    controller->isBound_.store(false);
+    controller->clientInfo_.state = ClientState::INACTIVE;
+}
+
+HWTEST_F(BackgroundEditControllerTest, TriggerAttachIfNeeded_NoProxy_001, TestSize.Level0)
+{
+    auto controller = InputMethodController::GetInstance();
+    ASSERT_NE(controller, nullptr);
+    controller->ClearAgentInfo();
+    controller->isBound_.store(true);
+    controller->clientInfo_.state = ClientState::ACTIVE;
+    controller->TriggerAttachIfNeeded();
+    EXPECT_TRUE(controller->isBound_.load());
+    controller->isBound_.store(false);
+    controller->clientInfo_.state = ClientState::INACTIVE;
 }
 
 HWTEST_F(BackgroundEditControllerTest, InjectText_NoProxy_001, TestSize.Level0)

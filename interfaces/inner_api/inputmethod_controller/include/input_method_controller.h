@@ -1259,7 +1259,7 @@ private:
     void TriggerAttach();
     void DetachBackground(bool isNotifyKeyboardStatus);
     void WaitForAttachReady();
-    std::shared_ptr<IInputMethodAgent> GetAgentWithTriggerAttach();
+    void TriggerAttachIfNeeded();
     void ResetPttSpaceKeyEventState();
     void LogPttSpaceKeyEventBlockState(const char *stage) const;
     std::shared_ptr<MsgHandlerCallbackInterface> GetMsgHandlerCallback();

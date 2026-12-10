@@ -2208,13 +2208,18 @@ ErrCode InputMethodSystemAbility::IsKeyboardCallingProcess(
 
 ErrCode InputMethodSystemAbility::IsTriggerAttach(bool &resultValue)
 {
+    resultValue = false;
 #ifdef IMF_INJECT_TEXT_ENABLE
     auto pid = IPCSkeleton::GetCallingPid();
     auto userId = GetCallingUserId();
+    AccessTokenID tokenId = IPCSkeleton::GetCallingTokenID();
+    auto focusedRet = identityChecker_->IsFocused(pid, tokenId, userId);
+    if (!focusedRet.first) {
+        IMSA_HILOGI("caller not focused, userId: %{public}d, pid: %{public}d", userId, pid);
+        return ERR_OK;
+    }
     resultValue = BackgroundEditHandler::GetInstance().IsTriggerAttach(userId, pid);
     IMSA_HILOGI("IsTriggerAttach, userId: %{public}d, pid: %{public}d, result: %{public}d", userId, pid, resultValue);
-#else
-    resultValue = false;
 #endif
     return ERR_OK;
 }

@@ -978,7 +978,7 @@ int32_t InputMethodController::ShowInput(sptr<IInputClient> &client, ClientType 
         IMSA_HILOGE("proxy is nullptr!");
         return ErrorCode::ERROR_SERVICE_START_FAILED;
     }
-    GetAgentWithTriggerAttach();
+    TriggerAttachIfNeeded();
     uint32_t windowId = ImfCommonConst::INVALID_WINDOW_ID;
     bool isStylusActivation = false;
     {
@@ -1394,7 +1394,7 @@ int32_t InputMethodController::DispatchKeyEventInner(
         IMSA_HILOGE("keyEvent is nullptr!");
         return ErrorCode::ERROR_EX_NULL_POINTER;
     }
-    auto agent = GetAgentWithTriggerAttach();
+    auto agent = GetAgent();
     if (agent == nullptr) {
         IMSA_HILOGE("agent is nullptr!");
         return ErrorCode::ERROR_IME_NOT_STARTED;
@@ -1537,24 +1537,27 @@ void InputMethodController::NotifyAttachReady()
     attachCv_.notify_one();
 }
 
-std::shared_ptr<IInputMethodAgent> InputMethodController::GetAgentWithTriggerAttach()
+void InputMethodController::TriggerAttachIfNeeded()
 {
-    auto agent = GetAgent();
 #ifdef IMF_INJECT_TEXT_ENABLE
-    if (agent == nullptr) {
-        auto proxy = GetSystemAbilityProxy();
-        if (proxy == nullptr) {
-            return nullptr;
-        }
-        bool needTriggerAttach = false;
-        proxy->IsTriggerAttach(needTriggerAttach);
-        if (needTriggerAttach) {
-            TriggerAttach();
-        }
-        agent = GetAgent();
+    if (!IsBound()) {
+        IMSA_HILOGD("not bound.");
+        return;
+    }
+    auto agent = GetAgent();
+    if (agent != nullptr) {
+        return;
+    }
+    auto proxy = GetSystemAbilityProxy();
+    if (proxy == nullptr) {
+        return;
+    }
+    bool needTriggerAttach = false;
+    proxy->IsTriggerAttach(needTriggerAttach);
+    if (needTriggerAttach) {
+        TriggerAttach();
     }
 #endif
-    return agent;
 }
 
 void InputMethodController::ResetPttSpaceKeyEventState()
