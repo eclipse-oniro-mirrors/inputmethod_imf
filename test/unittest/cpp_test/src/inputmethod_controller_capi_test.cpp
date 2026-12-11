@@ -2957,5 +2957,243 @@ HWTEST_F(InputMethodControllerCapiTest, InjectTextWithWindowId_ErrorMapping, Tes
 #endif
     Mock::VerifyAndClearExpectations(systemAbilityProxyMock_.GetRefPtr());
 }
+
+/**
+ * @tc.name: ConstructTextConfig_ClampPlaceholderLengthOversize_001
+ * @tc.desc: Oversized placeholderLength from getTextConfig callback is clamped, no OOB read crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_ClampPlaceholderLengthOversize_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_ClampPlaceholderLengthOversize_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        std::u16string placeholder = u"test placeholder";
+        OH_TextConfig_SetPlaceholder(config, placeholder.data(), placeholder.size());
+        config->placeholderLength = MAX_PLACEHOLDER_INPUT_SIZE + 100;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
+
+/**
+ * @tc.name: ConstructTextConfig_ClampPlaceholderLengthSizeMax_001
+ * @tc.desc: SIZE_MAX placeholderLength from getTextConfig callback is clamped, no OOB read crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_ClampPlaceholderLengthSizeMax_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_ClampPlaceholderLengthSizeMax_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        config->placeholderLength = SIZE_MAX;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
+
+/**
+ * @tc.name: ConstructTextConfig_ClampAbilityNameLengthOversize_001
+ * @tc.desc: Oversized abilityNameLength from getTextConfig callback is clamped, no OOB read crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_ClampAbilityNameLengthOversize_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_ClampAbilityNameLengthOversize_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        std::u16string abilityName = u"test ability name";
+        OH_TextConfig_SetAbilityName(config, abilityName.data(), abilityName.size());
+        config->abilityNameLength = MAX_ABILITY_NAME_INPUT_SIZE + 100;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
+
+/**
+ * @tc.name: ConstructTextConfig_ClampAbilityNameLengthSizeMax_001
+ * @tc.desc: SIZE_MAX abilityNameLength from getTextConfig callback is clamped, no OOB read crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_ClampAbilityNameLengthSizeMax_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_ClampAbilityNameLengthSizeMax_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        config->abilityNameLength = SIZE_MAX;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
+
+/**
+ * @tc.name: ConstructTextConfig_ClampBothLengthsOversize_001
+ * @tc.desc: Both placeholderLength and abilityNameLength oversized from callback are clamped, no crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_ClampBothLengthsOversize_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_ClampBothLengthsOversize_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        std::u16string placeholder = u"test placeholder";
+        std::u16string abilityName = u"test ability name";
+        OH_TextConfig_SetPlaceholder(config, placeholder.data(), placeholder.size());
+        OH_TextConfig_SetAbilityName(config, abilityName.data(), abilityName.size());
+        config->placeholderLength = 0x100000;
+        config->abilityNameLength = 0x8000000;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
+
+/**
+ * @tc.name: ConstructTextConfig_PlaceholderLengthZero_001
+ * @tc.desc: placeholderLength == 0 short-circuits the ending-symbol check, no OOB read.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_PlaceholderLengthZero_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_PlaceholderLengthZero_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        config->placeholderLength = 0;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
+
+/**
+ * @tc.name: ConstructTextConfig_PlaceholderNoEndingSymbol_001
+ * @tc.desc: placeholderLength points to a non-null-terminator char; ending-symbol check is false.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_PlaceholderNoEndingSymbol_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_PlaceholderNoEndingSymbol_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        std::u16string placeholder = u"test placeholder";
+        OH_TextConfig_SetPlaceholder(config, placeholder.data(), placeholder.size());
+        config->placeholderLength = 3;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
+
+/**
+ * @tc.name: ConstructTextConfig_AbilityNameLengthZero_001
+ * @tc.desc: abilityNameLength == 0 short-circuits the ending-symbol check, no OOB read.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_AbilityNameLengthZero_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_AbilityNameLengthZero_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        config->abilityNameLength = 0;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
+
+/**
+ * @tc.name: ConstructTextConfig_AbilityNameNoEndingSymbol_001
+ * @tc.desc: abilityNameLength points to a non-null-terminator char; ending-symbol check is false.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, ConstructTextConfig_AbilityNameNoEndingSymbol_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::ConstructTextConfig_AbilityNameNoEndingSymbol_001 START");
+    auto options = OH_AttachOptions_Create(true);
+    ASSERT_NE(nullptr, options);
+    auto textEditorProxy = OH_TextEditorProxy_Create();
+    ASSERT_NE(nullptr, textEditorProxy);
+    ConstructTextEditorProxy(textEditorProxy);
+    auto fnGetTextConfigFunc = [](InputMethod_TextEditorProxy *proxy, InputMethod_TextConfig *config) {
+        std::u16string abilityName = u"test ability name";
+        OH_TextConfig_SetAbilityName(config, abilityName.data(), abilityName.size());
+        config->abilityNameLength = 3;
+    };
+    OH_TextEditorProxy_SetGetTextConfigFunc(textEditorProxy, fnGetTextConfigFunc);
+    InputMethod_InputMethodProxy *inputMethodProxy = nullptr;
+    auto ret = OH_InputMethodController_Attach(textEditorProxy, options, &inputMethodProxy);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    OH_InputMethodController_Detach(inputMethodProxy);
+    OH_TextEditorProxy_Destroy(textEditorProxy);
+    OH_AttachOptions_Destroy(options);
+}
 } // namespace MiscServices
 } // namespace OHOS
