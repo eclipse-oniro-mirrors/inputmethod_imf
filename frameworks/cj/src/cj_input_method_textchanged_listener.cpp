@@ -17,17 +17,10 @@
 #include "cj_input_method_controller.h"
 namespace OHOS {
 namespace MiscServices {
-std::mutex CjInputMethodTextChangedListener::listenerMutex_;
-sptr<CjInputMethodTextChangedListener> CjInputMethodTextChangedListener::inputMethodListener_{ nullptr };
 sptr<CjInputMethodTextChangedListener> CjInputMethodTextChangedListener::GetInstance()
 {
-    if (inputMethodListener_ == nullptr) {
-        std::lock_guard<std::mutex> lock(listenerMutex_);
-        if (inputMethodListener_ == nullptr) {
-            inputMethodListener_ = new (std::nothrow) CjInputMethodTextChangedListener();
-        }
-    }
-    return inputMethodListener_;
+    static sptr<CjInputMethodTextChangedListener> instance = new (std::nothrow) CjInputMethodTextChangedListener();
+    return instance;
 }
 
 void CjInputMethodTextChangedListener::InsertText(const std::u16string &text)

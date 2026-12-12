@@ -85,8 +85,6 @@ private:
     std::function<char*(int32_t number)> getLeftText;
     std::function<char*(int32_t number)> getRightText;
     std::function<int32_t(void)> getTextIndexAtCursor;
-    static std::mutex controllerMutex_;
-    static std::shared_ptr<CjInputMethodController> controller_;
 };
 } // namespace MiscServices
 } // namespace OHOS
