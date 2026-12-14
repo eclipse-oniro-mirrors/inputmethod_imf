@@ -410,11 +410,11 @@ int32_t InputMethodControllerImpl::SetPreviewTextWithStyleCallback(const std::u1
     auto cbVec = GetCallbacks("setPreviewTextWithStyle");
     for (auto &cb : cbVec) {
         auto &func = std::get<taihe::callback<void(taihe::string_view, Range_t const &,
-            ::ohos::inputMethodEngine::PreviewTextStyle const &)>>(cb->callback);
+            ::ohos::inputMethod::PreviewTextStyle const &)>>(cb->callback);
         taihe::string textStr = Str16ToStr8(text);
         Range_t tmpRange { .start = range.start, .end = range.end };
-        ::ohos::inputMethodEngine::PreviewTextStyle tmpStyle {
-            .underlineStyle = ::ohos::inputMethodEngine::UnderlineStyle::from_value(style.underlineStyle),
+        ::ohos::inputMethod::PreviewTextStyle tmpStyle {
+            .underlineStyle = ::ohos::inputMethod::UnderlineStyle::from_value(style.underlineStyle),
             .underlineColor = style.hasUnderlineColor
                 ? taihe::optional<uint32_t>(std::in_place_t{}, style.underlineColor)
                 : taihe::optional<uint32_t>{} };

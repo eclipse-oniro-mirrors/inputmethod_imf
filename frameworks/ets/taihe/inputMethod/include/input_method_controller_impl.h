@@ -141,7 +141,7 @@ public:
 
     void OnSetPreviewTextWithStyle(
         taihe::callback_view<void(::taihe::string_view text, ::ohos::inputMethod::Range const& range,
-            ::ohos::inputMethodEngine::PreviewTextStyle const& style)> f,
+            ::ohos::inputMethod::PreviewTextStyle const& style)> f,
         uintptr_t opq)
     {
         InputMethodControllerImpl::GetInstance()->RegisterListener("setPreviewTextWithStyle", f, opq);
