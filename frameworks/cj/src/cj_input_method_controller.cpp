@@ -38,8 +38,6 @@ void ReplaceCallback(std::recursive_mutex &mutex, Callback &target, Factory make
     }
 }
 } // namespace
-std::mutex CjInputMethodController::controllerMutex_;
-std::shared_ptr<CjInputMethodController> CjInputMethodController::controller_{ nullptr };
 const int8_t INSERT_TEXT = 0;
 const int8_t DELETE_LEFT = 1;
 const int8_t DELETE_RIGHT = 2;
@@ -55,18 +53,15 @@ const int8_t SELECT_BY_RANGE = 11;
 
 std::shared_ptr<CjInputMethodController> CjInputMethodController::GetInstance()
 {
-    if (controller_ == nullptr) {
-        std::lock_guard<std::mutex> lock(controllerMutex_);
-        if (controller_ == nullptr) {
-            auto controller = std::make_shared<CjInputMethodController>();
-            controller_ = controller;
-            auto inputMethodController = InputMethodController::GetInstance();
-            if (inputMethodController != nullptr) {
-                inputMethodController->SetControllerListener(controller_);
-            }
+    static std::shared_ptr<CjInputMethodController> instance = [] {
+        auto controller = std::make_shared<CjInputMethodController>();
+        auto inputMethodController = InputMethodController::GetInstance();
+        if (inputMethodController != nullptr) {
+            inputMethodController->SetControllerListener(controller);
         }
-    }
-    return controller_;
+        return controller;
+    }();
+    return instance;
 }
 
 int32_t CjInputMethodController::Attach(const CTextConfig &txtCfg, const AttachOptions &attachOptions)
