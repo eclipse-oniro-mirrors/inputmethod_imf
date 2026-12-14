@@ -15,7 +15,6 @@
 
 @!sts_inject_into_module("import {ElementName} from 'bundleManager.ElementName';")
 @!sts_inject_into_module("import * as ohos_InputMethodSubtype from './@ohos.InputMethodSubtype.ats';")
-@!sts_inject_into_module("import * as ohos_inputMethodEngine from './@ohos.inputMethodEngine.ats';")
 
 @!sts_inject_into_module("""
 import { Callback } from '@ohos.base';
@@ -26,11 +25,9 @@ import { UIContext } from "@ohos.arkui.UIContext";
 
 from ohos.inputMethod.Panel use PanelInfo;
 from ohos.InputMethodSubtype use InputMethodSubtype;
-from ohos.inputMethodEngine use PreviewTextStyle;
 
 @!sts_inject("""
 static { loadLibrary("inputmethod_taihe_native.z") }
-export type PreviewTextStyle = ohos_inputMethodEngine.inputMethodEngine.PreviewTextStyle;
 """)
 
 enum UnderlineStyle: i32 {
@@ -38,6 +35,11 @@ enum UnderlineStyle: i32 {
     SOLID = 1,
     WAVY = 2,
     DASHED = 3,
+}
+
+struct PreviewTextStyle {
+    underlineStyle: UnderlineStyle;
+    underlineColor: Optional<u32>;
 }
 
 struct MessageHandler {
