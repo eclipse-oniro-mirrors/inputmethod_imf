@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "accesstoken_kit.h"
+#include "ability_manager_client.h"
 #include "datashare_helper.h"
 #include "display_info.h"
 #include "display_manager_lite.h"
@@ -33,6 +34,7 @@
 #include "if_system_ability_manager.h"
 #include "input_method_controller.h"
 #include "iservice_registry.h"
+#include "key_event_util.h"
 #include "mock_token.h"
 #include "nativetoken_kit.h"
 #include "os_account_manager.h"
@@ -41,17 +43,30 @@
 #include "system_ability_definition.h"
 #include "tdd_util.h"
 #include "token_setproc.h"
+#ifdef TDD_SCREENLOCK_MGR_ENABLE
+#include "iremote_stub.h"
+#include "message_parcel.h"
+#include "screenlock_manager.h"
+#endif
+#ifdef TDD_USE_SCENEBOARD
+#include "window_manager_lite.h"
+#endif
 
 namespace OHOS {
 namespace MiscServices {
 using namespace OHOS::Security::AccessToken;
 using namespace OHOS::AccountSA;
+using namespace OHOS::AAFwk;
 using namespace Rosen;
 constexpr int32_t INVALID_USER_ID = -1;
 constexpr int32_t MAIN_USER_ID = 100;
 constexpr const uint16_t EACH_LINE_LENGTH = 500;
 static constexpr int32_t MAX_TIMEOUT_WAIT_FOCUS = 2000;
 constexpr int32_t WAIT_CLICK_COMPLETE = 100;
+constexpr int32_t KEY_CODE_BACK = 2;
+constexpr int32_t ENSURE_FOREGROUND_RETRY_TIMES = 3;
+constexpr int32_t FOREGROUND_CHECK_INTERVAL = 500 * 1000; // 500ms
+constexpr int32_t WAIT_UNLOCK_COMPLETE = 1;               // 1s
 uint64_t TddUtil::selfTokenID_ = 0;
 int32_t TddUtil::userID_ = INVALID_USER_ID;
 std::string TddUtil::currentBundleNameMock_;
@@ -563,6 +578,153 @@ void TddUtil::StopApp(const std::string &bundleName)
     std::string result;
     auto ret = ExecuteCmd(cmd, result);
     IMSA_HILOGI("ExecuteCmd ret = %{public}d", ret);
+}
+
+namespace {
+#ifdef TDD_USE_SCENEBOARD
+std::string GetTopBundleName();
+
+bool IsFocusedByApp(const std::string &bundleName)
+{
+    // Compare the uid of the focus window owner with the uid of the target app, so that any popup
+    // (permission dialog, notification dialog, sub-window dialog, etc.) holding the focus is detected.
+    Rosen::FocusChangeInfo focusInfo;
+    {
+        // SceneSessionManager::GetFocusWindowInfo requires a native (SA) calling token, mock one
+        // for the sync query, otherwise it is rejected and focusInfo keeps invalid default values.
+        MockNativeToken mock("foundation");
+        Rosen::WindowManagerLite::GetInstance(TddUtil::GetCurrentUserId()).GetFocusWindowInfo(focusInfo);
+    }
+    auto uid = TddUtil::GetUid(bundleName);
+    if (focusInfo.uid_ > 0 && uid > 0) {
+        IMSA_HILOGI("focus window uid: %{public}d, windowType: %{public}d, expect uid: %{public}d", focusInfo.uid_,
+            static_cast<int32_t>(focusInfo.windowType_), uid);
+        return focusInfo.uid_ == uid;
+    }
+    // Focus query unavailable (e.g. permission denied) or uid lookup failed: fall back to the weaker
+    // top-ability check instead of wrongly reporting "not in foreground" while the app is actually on top.
+    auto topBundle = GetTopBundleName();
+    IMSA_HILOGW("focus window uid: %{public}d, app uid: %{public}d, invalid, fall back to top ability: %{public}s",
+        focusInfo.uid_, uid, topBundle.c_str());
+    return topBundle == bundleName;
+}
+#else
+bool IsFocusedByApp(const std::string &bundleName)
+{
+    return AAFwk::AbilityManagerClient::GetInstance()->GetTopAbility().GetBundleName() == bundleName;
+}
+#endif
+
+std::string GetTopBundleName()
+{
+    return AAFwk::AbilityManagerClient::GetInstance()->GetTopAbility().GetBundleName();
+}
+} // namespace
+
+#ifdef TDD_SCREENLOCK_MGR_ENABLE
+namespace {
+constexpr uint32_t UNLOCK_CALLBACK_TIMEOUT_MS = 5000;
+
+// Callback for ScreenLockManager::Unlock, mirroring UnlockScreenCallback in
+// distributed_notification_service (distributed_operation_helper.cpp).
+class TddUnlockScreenCallback : public IRemoteStub<ScreenLock::ScreenLockCallbackInterface> {
+public:
+    TddUnlockScreenCallback() = default;
+    ~TddUnlockScreenCallback() override = default;
+
+    void OnCallBack(int32_t screenLockResult) override
+    {
+        IMSA_HILOGI("unlock screen callback result: %{public}d", screenLockResult);
+        result_.SetValue(screenLockResult);
+    }
+
+    int32_t OnRemoteRequest(uint32_t code, MessageParcel &data, MessageParcel &reply, MessageOption &option) override
+    {
+        if (data.ReadInterfaceToken() != GetDescriptor()) {
+            IMSA_HILOGE("remote descriptor is not the same as local descriptor.");
+            return ScreenLock::E_SCREENLOCK_TRANSACT_ERROR;
+        }
+        if (code != ScreenLock::ScreenLockCallbackInterface::ON_CALLBACK) {
+            return OHOS::UNKNOWN_TRANSACTION;
+        }
+        int32_t screenLockResult = 0;
+        if (!data.ReadInt32(screenLockResult)) {
+            return ScreenLock::E_SCREENLOCK_READ_PARCEL_ERROR;
+        }
+        OnCallBack(screenLockResult);
+        return OHOS::NO_ERROR;
+    }
+
+    BlockData<int32_t> result_{ UNLOCK_CALLBACK_TIMEOUT_MS, 0 };
+};
+} // namespace
+#endif
+
+void TddUtil::WakeUpAndUnlockScreen()
+{
+    std::string result;
+    // Wake the display up and switch to performance mode, so the suite will not be
+    // interrupted by screen-off/lock during the run.
+    auto ret = ExecuteCmd("power-shell wakeup", result);
+    IMSA_HILOGI("power-shell wakeup ret = %{public}d", ret);
+    ret = ExecuteCmd("power-shell setmode 602", result);
+    IMSA_HILOGI("power-shell setmode performance-mode ret = %{public}d", ret);
+#ifdef TDD_SCREENLOCK_MGR_ENABLE
+    auto screenLockMgr = ScreenLock::ScreenLockManager::GetInstance();
+    if (screenLockMgr != nullptr) {
+        bool isLocked = false;
+        auto code = screenLockMgr->IsLocked(isLocked);
+        IMSA_HILOGI("IsLocked ret: %{public}d, isLocked: %{public}d", code, static_cast<int32_t>(isLocked));
+        if (code == ScreenLock::E_SCREENLOCK_OK && !isLocked) {
+            return;
+        }
+        // Programmatic unlock, no gesture needed.
+        sptr<TddUnlockScreenCallback> listener = new (std::nothrow) TddUnlockScreenCallback();
+        auto unlockRet = screenLockMgr->Unlock(ScreenLock::Action::UNLOCKSCREEN, listener);
+        IMSA_HILOGI("Unlock ret: %{public}d", unlockRet);
+        int32_t unlockResult = 0;
+        listener->result_.GetValue(unlockResult);
+        code = screenLockMgr->IsLocked(isLocked);
+        IMSA_HILOGI("after unlock, result: %{public}d, IsLocked ret: %{public}d, isLocked: %{public}d", unlockResult,
+            code, static_cast<int32_t>(isLocked));
+        if (code == ScreenLock::E_SCREENLOCK_OK && !isLocked) {
+            return;
+        }
+    }
+#endif
+    // Fallback: swipe up to dismiss the lock screen when Unlock is unavailable or failed.
+    ret = ExecuteCmd("uinput -T -m 300 720 300 360 200", result);
+    IMSA_HILOGI("unlock swipe ret = %{public}d", ret);
+    sleep(WAIT_UNLOCK_COMPLETE);
+}
+
+bool TddUtil::EnsureAppForeground(const std::string &bundleName)
+{
+    for (int32_t i = 0; i < ENSURE_FOREGROUND_RETRY_TIMES; ++i) {
+        if (IsFocusedByApp(bundleName)) {
+            IMSA_HILOGI("%{public}s is in foreground.", bundleName.c_str());
+            return true;
+        }
+        IMSA_HILOGW("%{public}s is not focused, top ability: %{public}s, dismiss popup and retry.",
+            bundleName.c_str(), GetTopBundleName().c_str());
+        // Dismiss the popup occupying the foreground (harmless if the foreground is home/a starting app).
+        KeyEventUtil::SimulateKeyEvent(KEY_CODE_BACK);
+        usleep(FOREGROUND_CHECK_INTERVAL);
+        if (IsFocusedByApp(bundleName)) {
+            IMSA_HILOGI("%{public}s is in foreground after dismissing popup.", bundleName.c_str());
+            return true;
+        }
+        // Still not in foreground: (re)start to pull the app back to the foreground.
+        StartApp(bundleName);
+    }
+    // The last StartApp result was not verified inside the loop, re-check before giving up.
+    if (IsFocusedByApp(bundleName)) {
+        IMSA_HILOGI("%{public}s is in foreground after restart.", bundleName.c_str());
+        return true;
+    }
+    IMSA_HILOGE("%{public}s is still not in foreground, top ability: %{public}s", bundleName.c_str(),
+        GetTopBundleName().c_str());
+    return false;
 }
 
 void TddUtil::ClickApp()

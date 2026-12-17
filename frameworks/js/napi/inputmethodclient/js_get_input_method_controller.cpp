@@ -481,7 +481,7 @@ napi_value JsGetInputMethodController::Subscribe(napi_env env, napi_callback_inf
     if (TEXT_EVENT_TYPE.find(type) != TEXT_EVENT_TYPE.end()) {
         auto instance = InputMethodController::GetInstance();
         if (instance == nullptr || !instance->WasAttached()) {
-            JsUtils::ThrowException(env, IMFErrorCode::EXCEPTION_DETACHED, "need to be attached first", TYPE_NONE);
+            JsUtils::ThrowException(env, IMFErrorCode::EXCEPTION_DETACHED, "", TYPE_NONE);
             return nullptr;
         }
     }

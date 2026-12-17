@@ -50,6 +50,7 @@ public:
     static constexpr int32_t MAX_WAIT_TIME = 1;
     static void SetUpTestCase(void)
     {
+        TddUtil::WakeUpAndUnlockScreen();
         TddUtil::StorageSelfTokenID();
         std::shared_ptr<Property> property = InputMethodController::GetInstance()->GetCurrentInputMethod();
         std::string bundleName = property != nullptr ? property->name : "default.inputmethod.unittest";
@@ -66,6 +67,7 @@ public:
         InputMethodAbility::GetInstance().SetImeListener(std::make_shared<InputMethodEngineListenerImpl>());
         InputMethodAbility::GetInstance().SetKdListener(std::make_shared<KeyboardListenerTestImpl>());
         TddUtil::StartApp(NORMAL_EDITOR_BOX_BUNDLE_NAME);
+        EXPECT_TRUE(TddUtil::EnsureAppForeground(NORMAL_EDITOR_BOX_BUNDLE_NAME));
         TddUtil::ClickApp();
         EXPECT_TRUE(InputMethodEngineListenerImpl::WaitInputStart());
         EXPECT_TRUE(TddUtil::WaitTaskEmpty());

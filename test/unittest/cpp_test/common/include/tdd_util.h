@@ -74,6 +74,8 @@ public:
     static void DisabledAllIme();
     static void StartApp(const std::string &bundleName);
     static void StopApp(const std::string &bundleName);
+    static bool EnsureAppForeground(const std::string &bundleName);
+    static void WakeUpAndUnlockScreen();
     static void ClickApp();
     static bool SwipeUp();
     static bool WaitTaskEmpty();
