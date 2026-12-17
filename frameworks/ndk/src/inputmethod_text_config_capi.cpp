@@ -402,6 +402,11 @@ InputMethod_ErrorCode OH_TextConfig_GetPlaceholder(InputMethod_TextConfig *confi
         IMSA_HILOGE("length is nullptr");
         return IME_ERR_NULL_POINTER;
     }
+    if (config->placeholderLength > MAX_PLACEHOLDER_INPUT_SIZE) {
+        IMSA_HILOGE("placeholderLength %{public}zu exceeds max %{public}zu, clamped.",
+            config->placeholderLength, MAX_PLACEHOLDER_INPUT_SIZE);
+        config->placeholderLength = MAX_PLACEHOLDER_INPUT_SIZE;
+    }
     if (config->placeholderLength <= ENDING_SYMBOL_SIZE) {
         config->placeholderLength = ENDING_SYMBOL_SIZE;
         config->placeholder[0] = UTF16_ENDING_SYMBOL;
@@ -443,6 +448,11 @@ InputMethod_ErrorCode OH_TextConfig_GetAbilityName(InputMethod_TextConfig *confi
     if (length == nullptr) {
         IMSA_HILOGE("length is nullptr");
         return IME_ERR_NULL_POINTER;
+    }
+    if (config->abilityNameLength > MAX_ABILITY_NAME_INPUT_SIZE) {
+        IMSA_HILOGE("abilityNameLength %{public}zu exceeds max %{public}zu, clamped.",
+            config->abilityNameLength, MAX_ABILITY_NAME_INPUT_SIZE);
+        config->abilityNameLength = MAX_ABILITY_NAME_INPUT_SIZE;
     }
     if (abilityName == nullptr) {
         IMSA_HILOGE("abilityName is nullptr");
