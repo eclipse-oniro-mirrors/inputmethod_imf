@@ -45,6 +45,7 @@ public:
     static int32_t uid_;
     static void SetUpTestCase(void)
     {
+        TddUtil::WakeUpAndUnlockScreen();
         TddUtil::StorageSelfTokenID();
         TddUtil::InitWindow(false);
         imc_ = InputMethodController::GetInstance();

@@ -216,7 +216,7 @@ void InputMethodControllerImpl::RegisterListener(std::string const &type, callba
 {
     if (TEXT_EVENT_TYPE.find(type) != TEXT_EVENT_TYPE.end()) {
         if (!InputMethodController::GetInstance()->WasAttached()) {
-            std::string message = JsUtils::ToMessage(IMFErrorCode::EXCEPTION_DETACHED) + "need to be attached first";
+            std::string message = JsUtils::ToMessage(IMFErrorCode::EXCEPTION_DETACHED);
             set_business_error(IMFErrorCode::EXCEPTION_DETACHED, message);
             IMSA_HILOGE("RegisterListener failed, need to be attached first type: %{public}s!", type.c_str());
             return;

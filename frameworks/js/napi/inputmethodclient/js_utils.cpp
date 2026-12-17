@@ -43,7 +43,8 @@ const std::map<int32_t, std::string> JsUtils::ERROR_CODE_CONVERT_MESSAGE_MAP = {
     { EXCEPTION_SETTINGS, "input method setter error. Possible cause: create InputmethodSetting object failed." },
     { EXCEPTION_IMMS, "input method manager service error. Possible cause: a system error, such as null pointer,\
         IPC exception." },
-    { EXCEPTION_DETACHED, "input method client detached." },
+    { EXCEPTION_DETACHED, "input method client detached.\
+        Possible cause: the attach operation must be performed first." },
     { EXCEPTION_DEFAULTIME, "not the preconfigured default input method." },
     { EXCEPTION_TEXT_PREVIEW_NOT_SUPPORTED, "text preview not supported." },
     { EXCEPTION_PANEL_NOT_FOUND, "the input method panel does not exist." },

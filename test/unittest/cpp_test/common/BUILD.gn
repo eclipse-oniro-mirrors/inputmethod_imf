@@ -61,6 +61,7 @@ ohos_static_library("inputmethod_tdd_util") {
     "access_token:libnativetoken",
     "access_token:libtoken_setproc",
     "ability_runtime:ability_connect_callback_stub",
+    "ability_runtime:ability_manager",
     "bundle_framework:appexecfwk_base",
     "bundle_framework:appexecfwk_core",
     "c_utils:utils",
@@ -80,10 +81,17 @@ ohos_static_library("inputmethod_tdd_util") {
     "window_manager:libwsutils",
   ]
 
+  defines = []
   if (window_manager_use_sceneboard) {
     external_deps += [ "window_manager:libwm_lite" ]
+    defines += [ "TDD_USE_SCENEBOARD" ]
   } else {
     external_deps += [ "window_manager:libwm" ]
+  }
+
+  if (imf_screenlock_mgr_enable) {
+    external_deps += [ "screenlock_mgr:screenlock_client" ]
+    defines += [ "TDD_SCREENLOCK_MGR_ENABLE" ]
   }
 
   subsystem_name = "inputmethod"
