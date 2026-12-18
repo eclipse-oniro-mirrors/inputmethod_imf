@@ -790,5 +790,93 @@ HWTEST_F(InputMethodControllerCapiTest, OH_TextConfig_SetAbilityName_004, TestSi
     IMSA_HILOGI("outLen:%{public}zu,out:%{public}s, utf8len:%{public}zu", outLen, utf8Out.c_str(), utf8Out.size());
     OH_TextConfig_Destroy(config);
 }
+
+/**
+ * @tc.name: OH_TextConfig_GetPlaceholder_ClampOversize_001
+ * @tc.desc: Oversized placeholderLength is clamped in GetPlaceholder, no OOB read crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, OH_TextConfig_GetPlaceholder_ClampOversize_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::OH_TextConfig_GetPlaceholder_ClampOversize_001 START");
+    auto config = OH_TextConfig_Create();
+    ASSERT_NE(nullptr, config);
+    std::u16string input = u"test placeholder";
+    auto ret = OH_TextConfig_SetPlaceholder(config, input.data(), input.size());
+    EXPECT_EQ(ret, IME_ERR_OK);
+    config->placeholderLength = MAX_PLACEHOLDER_INPUT_SIZE + 100;
+    std::u16string out(MAX_PLACEHOLDER_INPUT_SIZE, u'\0');
+    size_t outLen = out.size();
+    ret = OH_TextConfig_GetPlaceholder(config, out.data(), &outLen);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    EXPECT_EQ(outLen, MAX_PLACEHOLDER_INPUT_SIZE);
+    OH_TextConfig_Destroy(config);
+}
+
+/**
+ * @tc.name: OH_TextConfig_GetPlaceholder_ClampSizeMax_001
+ * @tc.desc: SIZE_MAX placeholderLength is clamped in GetPlaceholder, no OOB read crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, OH_TextConfig_GetPlaceholder_ClampSizeMax_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::OH_TextConfig_GetPlaceholder_ClampSizeMax_001 START");
+    auto config = OH_TextConfig_Create();
+    ASSERT_NE(nullptr, config);
+    std::u16string input = u"test placeholder";
+    auto ret = OH_TextConfig_SetPlaceholder(config, input.data(), input.size());
+    EXPECT_EQ(ret, IME_ERR_OK);
+    config->placeholderLength = SIZE_MAX;
+    std::u16string out(MAX_PLACEHOLDER_INPUT_SIZE, u'\0');
+    size_t outLen = out.size();
+    ret = OH_TextConfig_GetPlaceholder(config, out.data(), &outLen);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    EXPECT_EQ(outLen, MAX_PLACEHOLDER_INPUT_SIZE);
+    OH_TextConfig_Destroy(config);
+}
+
+/**
+ * @tc.name: OH_TextConfig_GetAbilityName_ClampOversize_001
+ * @tc.desc: Oversized abilityNameLength is clamped in GetAbilityName, no OOB read crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, OH_TextConfig_GetAbilityName_ClampOversize_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::OH_TextConfig_GetAbilityName_ClampOversize_001 START");
+    auto config = OH_TextConfig_Create();
+    ASSERT_NE(nullptr, config);
+    std::u16string input = u"test ability name";
+    auto ret = OH_TextConfig_SetAbilityName(config, input.data(), input.size());
+    EXPECT_EQ(ret, IME_ERR_OK);
+    config->abilityNameLength = MAX_ABILITY_NAME_INPUT_SIZE + 100;
+    std::u16string out(MAX_ABILITY_NAME_INPUT_SIZE, u'\0');
+    size_t outLen = out.size();
+    ret = OH_TextConfig_GetAbilityName(config, out.data(), &outLen);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    EXPECT_EQ(outLen, MAX_ABILITY_NAME_INPUT_SIZE);
+    OH_TextConfig_Destroy(config);
+}
+
+/**
+ * @tc.name: OH_TextConfig_GetAbilityName_ClampSizeMax_001
+ * @tc.desc: SIZE_MAX abilityNameLength is clamped in GetAbilityName, no OOB read crash.
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputMethodControllerCapiTest, OH_TextConfig_GetAbilityName_ClampSizeMax_001, TestSize.Level0)
+{
+    IMSA_HILOGI("InputMethodControllerCapiTest::OH_TextConfig_GetAbilityName_ClampSizeMax_001 START");
+    auto config = OH_TextConfig_Create();
+    ASSERT_NE(nullptr, config);
+    std::u16string input = u"test ability name";
+    auto ret = OH_TextConfig_SetAbilityName(config, input.data(), input.size());
+    EXPECT_EQ(ret, IME_ERR_OK);
+    config->abilityNameLength = SIZE_MAX;
+    std::u16string out(MAX_ABILITY_NAME_INPUT_SIZE, u'\0');
+    size_t outLen = out.size();
+    ret = OH_TextConfig_GetAbilityName(config, out.data(), &outLen);
+    EXPECT_EQ(ret, IME_ERR_OK);
+    EXPECT_EQ(outLen, MAX_ABILITY_NAME_INPUT_SIZE);
+    OH_TextConfig_Destroy(config);
+}
 } // namespace MiscServices
 } // namespace OHOS
