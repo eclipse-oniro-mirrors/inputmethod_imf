@@ -315,7 +315,7 @@ typedef enum InputMethod_ErrorCode {
      * @brief The error code when the input type is not supported.
      * @since 26.1.0
      */
-    OH_INPUTMETHOD_INPUT_CAPABILITY_TYPE_NOT_SUPPORTED = 12800029,
+    OH_INPUTMETHOD_ERR_INPUT_CAPABILITY_TYPE_NOT_SUPPORTED = 12800029,
     /**
      * @error The error code when the window does not exist.
      * @since 26.1.0
