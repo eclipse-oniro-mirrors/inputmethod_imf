@@ -57,8 +57,7 @@ public:
 private:
     std::vector<std::shared_ptr<CallbackObject>> GetCallbacks(const std::string &type);
     PanelFlag softKbShowingFlag_ { FLG_CANDIDATE_COLUMN };
-    PanelFlag GetSoftKbShowingFlag();
-    void SetSoftKbShowingFlag(PanelFlag flag);
+    std::mutex showingFlagMutex_;
     void OnPanelStatusChange(std::string const &type, const InputWindowInfo &info);
     void RegisterListener(std::string const &type, callbackType &&cb, uintptr_t opq);
     void UnregisterListener(std::string const &type, taihe::optional_view<uintptr_t> opq, bool &isUpdateFlag);

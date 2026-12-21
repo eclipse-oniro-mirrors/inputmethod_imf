@@ -15,6 +15,7 @@
 #ifndef TAIHE_INPUT_METHOD_ABILITY_IMPL_H
 #define TAIHE_INPUT_METHOD_ABILITY_IMPL_H
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -65,7 +66,7 @@ private:
     static std::mutex engineMutex_;
     static std::shared_ptr<InputMethodAbilityImpl> inputMethodEngine_;
     static ani_env* env_;
-    static ani_vm* vm_;
+    static std::atomic<ani_vm*> vm_;
 };
 
 class IMFAbilityImpl {

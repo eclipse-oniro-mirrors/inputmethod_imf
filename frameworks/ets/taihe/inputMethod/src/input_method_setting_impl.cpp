@@ -371,41 +371,42 @@ void InputMethodSettingImpl::OnImeShowCallback(const ImeWindowInfo &info)
         (info.panelInfo.panelFlag != FLG_FLOATING && info.panelInfo.panelFlag != FLG_FIXED)) {
         return;
     }
-    auto showingFlag = GetSoftKbShowingFlag();
-    // FLG_FIXED->FLG_FLOATING in show
-    if (info.panelInfo.panelFlag == FLG_FLOATING && showingFlag == FLG_FIXED) {
-        InputWindowInfo windowInfo = info.windowInfo;
-        windowInfo.left = 0;
-        windowInfo.top = 0;
-        windowInfo.width = 0;
-        windowInfo.height = 0;
-        OnPanelStatusChange("imeHide", windowInfo);
+    std::string panelStatus;
+    InputWindowInfo windowInfo = info.windowInfo;
+    {
+        std::lock_guard<std::mutex> lock(showingFlagMutex_);
+        auto showingFlag = softKbShowingFlag_;
+        // FLG_FIXED->FLG_FLOATING in show
+        if (info.panelInfo.panelFlag == FLG_FLOATING && showingFlag == FLG_FIXED) {
+            panelStatus = "imeHide";
+            windowInfo.left = 0;
+            windowInfo.top = 0;
+            windowInfo.width = 0;
+            windowInfo.height = 0;
+        }
+        // FLG_FLOATING->FLG_FIXED / show FLG_FIXED / rotating(resize) in FLG_FIXED show
+        if (info.panelInfo.panelFlag == FLG_FIXED &&
+            (showingFlag == FLG_FLOATING || showingFlag == FLG_CANDIDATE_COLUMN ||
+                showingFlag == FLG_FIXED)) {
+            panelStatus = "imeShow";
+        }
+        softKbShowingFlag_ = info.panelInfo.panelFlag;
     }
-    // FLG_FLOATING->FLG_FIXED in show/show FLG_FIXED/ rotating(resize) in FLG_FIXED show
-    if ((info.panelInfo.panelFlag == FLG_FIXED && showingFlag == FLG_FLOATING) ||
-        (info.panelInfo.panelFlag == FLG_FIXED && showingFlag == FLG_CANDIDATE_COLUMN) ||
-        (info.panelInfo.panelFlag == FLG_FIXED && showingFlag == FLG_FIXED)) {
-        OnPanelStatusChange("imeShow", info.windowInfo);
+    if (!panelStatus.empty()) {
+        OnPanelStatusChange(panelStatus, windowInfo);
     }
-    SetSoftKbShowingFlag(info.panelInfo.panelFlag);
 }
 
 void InputMethodSettingImpl::OnImeHideCallback(const ImeWindowInfo &info)
 {
-    SetSoftKbShowingFlag(FLG_CANDIDATE_COLUMN);
+    {
+        std::lock_guard<std::mutex> lock(showingFlagMutex_);
+        softKbShowingFlag_ = FLG_CANDIDATE_COLUMN;
+    }
     if (info.panelInfo.panelType != PanelType::SOFT_KEYBOARD || info.panelInfo.panelFlag != PanelFlag::FLG_FIXED) {
         return;
     }
     OnPanelStatusChange("imeHide", info.windowInfo);
-}
-
-PanelFlag InputMethodSettingImpl::GetSoftKbShowingFlag()
-{
-    return softKbShowingFlag_;
-}
-void InputMethodSettingImpl::SetSoftKbShowingFlag(PanelFlag flag)
-{
-    softKbShowingFlag_ = flag;
 }
 
 void InputMethodSettingImpl::OnPanelStatusChange(std::string const &type, const InputWindowInfo &info)

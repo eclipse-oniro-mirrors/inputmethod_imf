@@ -34,7 +34,6 @@ namespace MiscServices {
 using namespace taihe;
 constexpr size_t ARGC_ONE = 1;
 constexpr size_t ARGC_TWO = 2;
-std::mutex InputMethodControllerImpl::controllerMutex_;
 std::shared_ptr<InputMethodControllerImpl> InputMethodControllerImpl::controller_{ nullptr };
 const std::set<std::string> InputMethodControllerImpl::TEXT_EVENT_TYPE{
     "insertText",
@@ -51,14 +50,11 @@ const std::set<std::string> InputMethodControllerImpl::TEXT_EVENT_TYPE{
 
 std::shared_ptr<InputMethodControllerImpl> InputMethodControllerImpl::GetInstance()
 {
-    if (controller_ == nullptr) {
-        std::lock_guard<std::mutex> lock(controllerMutex_);
-        if (controller_ == nullptr) {
-            auto controller = std::make_shared<InputMethodControllerImpl>();
-            controller_ = controller;
-            InputMethodController::GetInstance()->SetControllerListener(controller_);
-        }
-    }
+    static std::once_flag onceFlag;
+    std::call_once(onceFlag, [&]() {
+        controller_ = std::make_shared<InputMethodControllerImpl>();
+        InputMethodController::GetInstance()->SetControllerListener(controller_);
+    });
     return controller_;
 }
 

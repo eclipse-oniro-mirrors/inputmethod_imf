@@ -68,6 +68,12 @@ int32_t ClientGroup::AddClientInfo(
     return ErrorCode::NO_ERROR;
 }
 // LCOV_EXCL_STOP
+bool ClientGroup::IsEmpty()
+{
+    std::lock_guard<std::recursive_mutex> lock(mtx_);
+    return mapClients_.empty();
+}
+
 void ClientGroup::RemoveClientInfo(const sptr<IRemoteObject> &client)
 {
     auto clientInfo = GetClientInfo(client);

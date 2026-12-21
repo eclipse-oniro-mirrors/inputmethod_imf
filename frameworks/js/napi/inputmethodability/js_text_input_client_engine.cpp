@@ -1444,6 +1444,10 @@ napi_status JsTextInputClientEngine::ParsePreviewTextStyle(napi_env env, napi_va
         TYPE_NONE, napi_generic_failure);
     // 2 means parameter of style<PreviewTextStyle>
     napi_get_named_property(env, argv, "underlineColor", &value);
+    napi_valuetype valueType = napi_undefined;
+    napi_typeof(env, value, &valueType);
+    PARAM_CHECK_RETURN(
+        env, valueType != napi_null, "underlineColor must not be null!", TYPE_NONE, napi_generic_failure);
     style.hasUnderlineColor = JsUtil::GetValue(env, value, style.underlineColor);
     return napi_ok;
 }

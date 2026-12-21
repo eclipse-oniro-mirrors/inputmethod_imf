@@ -85,10 +85,8 @@ napi_value JsProxyListenerBase::SubscribeByType(napi_env env, napi_callback_info
     napi_value thisVar = nullptr;
     void *data = nullptr;
     IMF_CALL(napi_get_cb_info(env, info, &argc, argv, &thisVar, &data));
-    if (argc < ARGC_ONE || JsUtil::GetType(env, argv[0]) != napi_function) {
-        IMSA_HILOGE("subscribe failed, type: %{public}s.", type.c_str());
-        return nullptr;
-    }
+    PARAM_CHECK_RETURN(env, argc >= ARGC_ONE, "at least one parameters is required!", TYPE_NONE, nullptr);
+    PARAM_CHECK_RETURN(env, JsUtil::GetType(env, argv[0]) == napi_function, "callback", TYPE_FUNCTION, nullptr);
     IMSA_HILOGD("subscribe type: %{public}s.", type.c_str());
     auto engine = reinterpret_cast<JsProxyListenerBase *>(JsUtils::GetNativeSelf(env, info));
     if (engine == nullptr) {
@@ -109,12 +107,16 @@ napi_value JsProxyListenerBase::UnsubscribeByType(napi_env env, napi_callback_in
     napi_value thisVar = nullptr;
     void *data = nullptr;
     IMF_CALL(napi_get_cb_info(env, info, &argc, argv, &thisVar, &data));
-    auto paramType = JsUtil::GetType(env, argv[0]);
-    if (paramType != napi_function && paramType != napi_null && paramType != napi_undefined) {
-        return nullptr;
-    }
+    auto paramType = argc >= ARGC_ONE ? JsUtil::GetType(env, argv[0]) : napi_undefined;
+    PARAM_CHECK_RETURN(env, paramType == napi_function || paramType == napi_undefined,
+        "callback must be a function or undefined!", TYPE_NONE, nullptr);
+    // if the first param is napi_function, remove it, else remove all
     argv[0] = paramType == napi_function ? argv[0] : nullptr;
-    IMSA_HILOGD("unsubscribe type: %{public}s.", type.c_str());
+    if (paramType != napi_function) {
+        IMSA_HILOGD("unsubscribe type: %{public}s, remove all callback.", type.c_str());
+    } else {
+        IMSA_HILOGD("unsubscribe type: %{public}s, remove the specified callback.", type.c_str());
+    }
     auto engine = reinterpret_cast<JsProxyListenerBase *>(JsUtils::GetNativeSelf(env, info));
     if (engine == nullptr) {
         return nullptr;

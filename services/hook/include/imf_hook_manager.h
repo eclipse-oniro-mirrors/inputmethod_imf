@@ -16,7 +16,7 @@
 #ifndef IMF_HOOK_MGR_H
 #define IMF_HOOK_MGR_H
 
-#include <atomic>
+#include <cstdint>
 #include <mutex>
 #include <unordered_map>
 #include <string>
@@ -41,7 +41,8 @@ private:
     void UpdateImeReportedInfo(const ImeReportedInfo &info);
     std::mutex imeReportedInfoLock_;
     std::unordered_map<std::string, ImeReportedInfo> imeReportedInfos_;
-    std::atomic<bool> needSetConfig_{ true };
+    std::mutex configLock_;
+    uint64_t pendingSetConfigCnt_{ 1 };
 };
 } // namespace MiscServices
 } // namespace OHOS

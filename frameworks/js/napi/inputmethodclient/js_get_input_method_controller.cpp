@@ -541,6 +541,7 @@ napi_value JsGetInputMethodController::OnSetPreviewTextWithStyle(napi_env env, n
     napi_value thisVar = nullptr;
     void *data = nullptr;
     IMF_CALL(napi_get_cb_info(env, info, &argc, argv, &thisVar, &data));
+    PARAM_CHECK_RETURN(env, argc >= ARGC_ONE, "at least one parameters is required!", TYPE_NONE, nullptr);
     PARAM_CHECK_RETURN(env, JsUtil::GetType(env, argv[0]) == napi_function, "callback", TYPE_FUNCTION, nullptr);
     std::string type = "setPreviewTextWithStyle";
 
@@ -565,22 +566,23 @@ napi_value JsGetInputMethodController::OffSetPreviewTextWithStyle(napi_env env, 
     void *data = nullptr;
     IMF_CALL(napi_get_cb_info(env, info, &argc, argv, &thisVar, &data));
     std::string type = "setPreviewTextWithStyle";
-    // if the first param is not napi_function/napi_null/napi_undefined, return
-    napi_value callback = nullptr;
-    if (argc >= 1) {
-        auto paramType = JsUtil::GetType(env, argv[0]);
-        if (paramType != napi_function && paramType != napi_null && paramType != napi_undefined) {
-            return nullptr;
-        }
-        // if the first param is napi_function, delete it, else delete all
-        callback = paramType == napi_function ? argv[0] : nullptr;
+
+    auto paramType = argc >= ARGC_ONE ? JsUtil::GetType(env, argv[0]) : napi_undefined;
+    PARAM_CHECK_RETURN(env, paramType == napi_function || paramType == napi_undefined,
+        "callback must be a function or undefined!", TYPE_NONE, nullptr);
+    // if the first param is napi_function, remove it, else remove all
+    argv[0] = paramType == napi_function ? argv[0] : nullptr;
+    if (paramType != napi_function) {
+        IMSA_HILOGD("unsubscribe type: %{public}s, remove all callback.", type.c_str());
+    } else {
+        IMSA_HILOGD("unsubscribe type: %{public}s, remove the specified callback.", type.c_str());
     }
 
     auto engine = reinterpret_cast<JsGetInputMethodController *>(JsUtils::GetNativeSelf(env, info));
     if (engine == nullptr) {
         return nullptr;
     }
-    engine->UnRegisterListener(callback, type);
+    engine->UnRegisterListener(argv[0], type);
 
     napi_value result = nullptr;
     napi_get_null(env, &result);

@@ -88,6 +88,7 @@ HWTEST_F(ImfExtMockTest, ImfHookMgr_ExecuteCurrentImeInfoReportHook, TestSize.Le
     int64_t timeStampMs2 = DUPLICATE_REPORT_MS + 1;
     bool needSetConfig = true;
     // NeedReport() is false: report info is same, report interval is not more than one hour
+    ImfHookMgr::GetInstance().pendingSetConfigCnt_ = 0;
     ImeReportedInfo info = { bundleName, versionName, securityMode, needSetConfig, timeStampMs };
     ImfHookMgr::GetInstance().imeReportedInfos_.emplace(info.bundleName, info);
     ImeInfoInquirer::GetInstance().SetImeVersionName(versionName);
@@ -99,17 +100,17 @@ HWTEST_F(ImfExtMockTest, ImfHookMgr_ExecuteCurrentImeInfoReportHook, TestSize.Le
     // ExecuteHook() failed:scan failed
     ImfHookMgr::GetInstance().imeReportedInfos_.clear();
     ImfModuleMgr::GetInstance().modules_.clear();
-    ImfHookMgr::GetInstance().needSetConfig_ = true;
+    ImfHookMgr::GetInstance().pendingSetConfigCnt_ = 1;
     SetModulesCnt(0);
     ret = ImfHookMgr::GetInstance().ExecuteCurrentImeInfoReportHook(userId, bundleName, timeStampMs1);
     EXPECT_EQ(ret, ErrorCode::ERROR_EX_ILLEGAL_STATE);
-    EXPECT_TRUE(ImfHookMgr::GetInstance().needSetConfig_);
+    EXPECT_TRUE(ImfHookMgr::GetInstance().pendingSetConfigCnt_ > 0);
     EXPECT_NE(GetLastReportTime(bundleName), timeStampMs1);
 
     // NeedReport() is true:info different
     // ExecuteHook() succeed, needSetConfig is false
     ImfHookMgr::GetInstance().imeReportedInfos_.clear();
-    ImfHookMgr::GetInstance().needSetConfig_ = false;
+    ImfHookMgr::GetInstance().pendingSetConfigCnt_ = 0;
     ImfModuleMgr::GetInstance().modules_.insert({ ImfModuleMgr::IMF_EXT_MODULE_PATH, nullptr });
     SetHookMgrExecuteRet(HOOK_EXEC_RESULT_SUCCESS);
     ret = ImfHookMgr::GetInstance().ExecuteCurrentImeInfoReportHook(userId, bundleName, timeStampMs1);
@@ -120,15 +121,31 @@ HWTEST_F(ImfExtMockTest, ImfHookMgr_ExecuteCurrentImeInfoReportHook, TestSize.Le
     // ExecuteHook() succeed, needSetConfig is true
     ImfHookMgr::GetInstance().imeReportedInfos_.clear();
     ImfHookMgr::GetInstance().imeReportedInfos_.emplace(info.bundleName, info);
-    ImfHookMgr::GetInstance().needSetConfig_ = true;
+    ImfHookMgr::GetInstance().pendingSetConfigCnt_ = 1;
     ImeInfoInquirer::GetInstance().SetImeVersionName(versionName);
     ImeEnabledInfoManager::GetInstance().SetEnabledState(static_cast<EnabledStatus>(securityMode));
     ImfModuleMgr::GetInstance().modules_.insert({ ImfModuleMgr::IMF_EXT_MODULE_PATH, nullptr });
     SetHookMgrExecuteRet(HOOK_EXEC_RESULT_SUCCESS);
     ret = ImfHookMgr::GetInstance().ExecuteCurrentImeInfoReportHook(userId, bundleName, timeStampMs2);
     EXPECT_EQ(ret, ErrorCode::NO_ERROR);
-    EXPECT_FALSE(ImfHookMgr::GetInstance().needSetConfig_);
+    EXPECT_FALSE(ImfHookMgr::GetInstance().pendingSetConfigCnt_ > 0);
     EXPECT_EQ(GetLastReportTime(bundleName), timeStampMs2);
+}
+
+/**
+ * @tc.name: ImfHookMgr_OnHaServiceStart
+ * @tc.desc: OnHaServiceStart increments pendingSetConfigCnt_ so needSetConfig becomes true
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(ImfExtMockTest, ImfHookMgr_OnHaServiceStart, TestSize.Level0)
+{
+    IMSA_HILOGI("ImfExtMockTest::ImfHookMgr_OnHaServiceStart start.");
+    ImfHookMgr::GetInstance().pendingSetConfigCnt_ = 0;
+    EXPECT_FALSE(ImfHookMgr::GetInstance().pendingSetConfigCnt_ > 0);
+
+    ImfHookMgr::GetInstance().OnHaServiceStart();
+    EXPECT_TRUE(ImfHookMgr::GetInstance().pendingSetConfigCnt_ > 0);
 }
 
 /**

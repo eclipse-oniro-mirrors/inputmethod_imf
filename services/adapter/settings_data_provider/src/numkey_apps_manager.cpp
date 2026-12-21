@@ -20,12 +20,12 @@
 
 namespace OHOS {
 namespace MiscServices {
-#define CHECK_FEATURE_DISABLED_RETURN(retVal)   \
-    do {                                        \
-        if (!isFeatureEnabled_) {               \
-            IMSA_HILOGD("feature not enabled"); \
-            return retVal;                      \
-        }                                       \
+#define CHECK_FEATURE_DISABLED_RETURN(retVal)       \
+    do {                                            \
+        if (!isFeatureEnabled_.load()) {            \
+            IMSA_HILOGD("feature not enabled");     \
+            return retVal;                          \
+        }                                           \
     } while (0)
 
 NumkeyAppsManager &NumkeyAppsManager::GetInstance()

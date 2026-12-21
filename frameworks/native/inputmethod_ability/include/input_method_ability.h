@@ -262,6 +262,7 @@ private:
     std::mutex imeExtensionCheckMutex_;
     bool isImeExtensionChecked_ = false;
     bool isImeExtension_ = false;
+    std::mutex textFieldAvoidLock_;
     double positionY_ = 0;
     double height_ = 0;
 

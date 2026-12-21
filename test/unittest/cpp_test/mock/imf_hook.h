@@ -16,7 +16,6 @@
 #ifndef IMF_HOOK_MOCK_H
 #define IMF_HOOK_MOCK_H
 
-#include <cstdint>
 #include <string>
 
 #include "hookmgr.h"

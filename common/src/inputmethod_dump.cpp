@@ -36,6 +36,7 @@ void InputmethodDump::AddDumpAllMethod(const DumpNoParamFunc dumpAllMethod)
     if (dumpAllMethod == nullptr) {
         return;
     }
+    std::lock_guard<std::mutex> lock(hidumperMutex_);
     dumpAllMethod_ = dumpAllMethod;
 }
 
@@ -51,10 +52,15 @@ bool InputmethodDump::Dump(int fd, const std::vector<std::string> &args)
     if (command == CMD_HELP) {
         ShowHelp(fd);
     } else if (command == CMD_ALL_DUMP) {
-        if (dumpAllMethod_ == nullptr) {
+        DumpNoParamFunc method;
+        {
+            std::lock_guard<std::mutex> lock(hidumperMutex_);
+            method = dumpAllMethod_;
+        }
+        if (method == nullptr) {
             return false;
         }
-        dumpAllMethod_(fd);
+        method(fd);
     } else {
         ShowIllegalInformation(fd);
     }

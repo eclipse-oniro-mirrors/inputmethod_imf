@@ -42,14 +42,20 @@ int32_t ImfHookMgr::ExecuteCurrentImeInfoReportHook(int32_t userId, const std::s
     }
     UpdateImeReportedInfo(imeReportedInfo);
     if (imeReportedInfo.needSetConfig) {
-        needSetConfig_.store(false);
+        std::lock_guard<std::mutex> lock(configLock_);
+        if (pendingSetConfigCnt_ > 1) {
+            pendingSetConfigCnt_ = 1;
+        } else {
+            pendingSetConfigCnt_ = 0;
+        }
     }
     return ErrorCode::NO_ERROR;
 }
 
 void ImfHookMgr::OnHaServiceStart()
 {
-    needSetConfig_.store(true);
+    std::lock_guard<std::mutex> lock(configLock_);
+    pendingSetConfigCnt_++;
 }
 
 int32_t ImfHookMgr::ExecuteHook(ImfHookStage stage, void *executionContext, const HOOK_EXEC_OPTIONS *options)
@@ -69,7 +75,10 @@ int32_t ImfHookMgr::ExecuteHook(ImfHookStage stage, void *executionContext, cons
 ImeReportedInfo ImfHookMgr::GenerateImeReportedInfo(int32_t userId, const std::string &bundleName, int64_t timeStampMs)
 {
     ImeReportedInfo imeReportedInfo;
-    imeReportedInfo.needSetConfig = needSetConfig_.load();
+    {
+        std::lock_guard<std::mutex> lock(configLock_);
+        imeReportedInfo.needSetConfig = pendingSetConfigCnt_ > 0;
+    }
     imeReportedInfo.bundleName = bundleName;
     imeReportedInfo.timeStampMs = timeStampMs;
     imeReportedInfo.versionName = ImeInfoInquirer::GetInstance().GetImeVersionName(userId, bundleName);
