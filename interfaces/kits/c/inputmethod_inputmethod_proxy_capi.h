@@ -257,7 +257,7 @@ InputMethod_ErrorCode OH_InputMethodProxy_RecvMessage(
  *     - {@link IME_ERR_PARAMCHECK} - parameter check failed.
  *     - {@link IME_ERR_IMMS} - input method manager service error.
  *     - {@link OH_INPUTMETHOD_ERR_NOT_DEFAULT_IME} - current ime is not the default ime.
- *     - {@link OH_INPUTMETHOD_INPUT_CAPABILITY_TYPE_NOT_SUPPORTED} - the input type is not supported.
+ *     - {@link OH_INPUTMETHOD_ERR_INPUT_CAPABILITY_TYPE_NOT_SUPPORTED} - the input type is not supported.
  *     - {@link IME_ERR_DETACHED} - input method client detached.
  *     - {@link IME_ERR_NULL_POINTER} - unexpected null pointer.
  *     Specific error codes can be referenced {@link InputMethod_ErrorCode}.
