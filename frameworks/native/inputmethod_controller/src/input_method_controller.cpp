@@ -1275,7 +1275,7 @@ int32_t InputMethodController::GetLeftRich(int32_t length, RichTextData &richTex
     auto listener = GetTextListener();
     if (!IsEditable() || listener == nullptr) {
         IMSA_HILOGE("get left rich text failed, not editable or listener is nullptr!");
-        return ErrorCode::ERROR_CLIENT_NOT_FOCUSED;
+        return ErrorCode::ERROR_CLIENT_NOT_EDITABLE;
     }
     bool isRichText = false;
     {
@@ -1306,7 +1306,7 @@ int32_t InputMethodController::GetRightRich(int32_t length, RichTextData &richTe
     auto listener = GetTextListener();
     if (!IsEditable() || listener == nullptr) {
         IMSA_HILOGE("get right rich text failed, not editable or listener is nullptr!");
-        return ErrorCode::ERROR_CLIENT_NOT_FOCUSED;
+        return ErrorCode::ERROR_CLIENT_NOT_EDITABLE;
     }
     bool isRichText = false;
     {
