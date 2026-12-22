@@ -69,9 +69,10 @@ private:
     bool ReportUnreportedDays(uint64_t reportDayStart, uint64_t yesterdayEnd);
     void UpdateAndPersistReportTime(uint64_t reportEndTime);
 
-    std::unique_ptr<ImeUsageEventCacher> eventCacher_;
-    std::unique_ptr<ImeUsageEventFactory> eventFactory_;
+    std::shared_ptr<ImeUsageEventCacher> eventCacher_;
+    std::shared_ptr<ImeUsageEventFactory> eventFactory_;
     std::shared_ptr<ImeUsageDataHelper> dataHelper_;
+    std::mutex componentMutex_;
     std::shared_ptr<AppExecFwk::EventHandler> eventHandler_;
     std::atomic<bool> isRunning_ { false };
     uint64_t lastReportTime_ { 0 };

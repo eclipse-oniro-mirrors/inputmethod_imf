@@ -459,9 +459,16 @@ napi_status JsUtils::GetValue(napi_env env, napi_value in, RegisterOptions &out)
     }
     napi_value patternTypes = nullptr;
     napi_get_named_property(env, in, "inputPatternTypes", &patternTypes);
+    auto valueType = JsUtil::GetType(env, patternTypes);
     bool isArray = false;
-    napi_is_array(env, patternTypes, &isArray);
-    PARAM_CHECK_RETURN(env, isArray, "inputPatternTypes must be an array!", TYPE_NONE, napi_generic_failure);
+    if (valueType == napi_object) {
+        napi_is_array(env, patternTypes, &isArray);
+    }
+    PARAM_CHECK_RETURN(env, isArray || valueType == napi_undefined, "inputPatternTypes must be an array or undefined!",
+        TYPE_NONE, napi_generic_failure);
+    if (valueType == napi_undefined) {
+        return napi_ok;
+    }
     std::vector<int32_t> types;
     PARAM_CHECK_RETURN(env, JsUtil::GetValue(env, patternTypes, types) && !types.empty(),
         "inputPatternTypes must be a non-empty int array!", TYPE_NONE, napi_generic_failure);

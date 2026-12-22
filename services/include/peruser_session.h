@@ -42,6 +42,7 @@ namespace MiscServices {
 const std::string IME_MIRROR_NAME = "proxyIme_IME_MIRROR";
 const std::string PROXY_IME_NAME = "proxyIme";
 constexpr uint64_t MAX_INAPP_PROXY_IME_COUNT = 100;
+constexpr size_t MAX_CLIENT_GROUP_COUNT = 100;
 enum class ImeStartScene : uint32_t { MAKE_IMAGE, NORMAL_START };
 enum class ImageFailedReason : uint32_t { FAILED_HAS_RUNNING_IME, FAILED_OTHERS, FAILED_NONE};
 enum class ImeStatus : uint32_t { STARTING, READY, EXITING };
@@ -136,7 +137,8 @@ public:
     int32_t OnPrepareInput(const InputClientInfo &clientInfo);
     int32_t OnStartInput(InputClientInfo &inputClientInfo, std::vector<sptr<IRemoteObject>> &agents,
         std::vector<BindImeInfo> &imeInfos);
-    int32_t OnReleaseInput(const sptr<IInputClient> &client, uint32_t sessionId, int32_t clientSessionId);
+    int32_t OnReleaseInput(
+        const sptr<IInputClient> &client, pid_t clientPid, uint32_t sessionId, int32_t clientSessionId);
     int32_t OnSetCoreAndAgent(const sptr<IInputMethodCore> &core, const sptr<IRemoteObject> &agent);
     int32_t OnHideCurrentInput(uint64_t displayGroupId);
     int32_t OnHideCurrentInputInTargetDisplay(uint64_t displayId);
@@ -280,6 +282,7 @@ private:
     void OnClientDied(sptr<IInputClient> remote);
     void OnImeDied(const sptr<IInputMethodCore> &remote, ImeType type, pid_t pid);
     int AddClientInfo(sptr<IRemoteObject> inputClient, const InputClientInfo &clientInfo);
+    void CleanupEmptyGroups();  // has no lock, only can be used in AddClientInfo
     int32_t RemoveClient(const sptr<IInputClient> &client, const std::shared_ptr<ClientGroup> &clientGroup,
         const DetachOptions &options);
     void DeactivateClient(

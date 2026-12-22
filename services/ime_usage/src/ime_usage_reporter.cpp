@@ -71,7 +71,14 @@ int ImeUsageReporter::Init(const std::string &workPath)
         // are simply not cached until the retry succeeds.
         IMSA_HILOGW("CreateComponents failed, will retry on timer, ret=%{public}d", ret);
     } else {
-        eventCacher_->RecoverActiveSession();
+        std::shared_ptr<ImeUsageEventCacher> cacher;
+        {
+            std::lock_guard<std::mutex> lock(componentMutex_);
+            cacher = eventCacher_;
+        }
+        if (cacher != nullptr) {
+            cacher->RecoverActiveSession();
+        }
         LoadReportStateAndCheckReport();
     }
 
@@ -105,7 +112,7 @@ int ImeUsageReporter::CreateComponents(const std::string &workPath)
         IMSA_HILOGE("Failed to create dataHelper or JSON store init failed");
         return IME_USAGE_FAILED;
     }
-    auto eventCacher = std::make_unique<ImeUsageEventCacher>();
+    auto eventCacher = std::make_shared<ImeUsageEventCacher>();
     // Synchronize initial fold/vh state from FoldStatusAdapter to avoid
     // screenStatus=0 (uninitialized) when keyboard shows before the first
     // OnScreenStatusChanged callback arrives. GetScreenStatus() falls back to
@@ -116,8 +123,9 @@ int ImeUsageReporter::CreateComponents(const std::string &workPath)
         IMSA_HILOGE("eventCacher Init failed, ret=%{public}d", ret);
         return ret;
     }
-    auto eventFactory = std::make_unique<ImeUsageEventFactory>(dataHelper);
+    auto eventFactory = std::make_shared<ImeUsageEventFactory>(dataHelper);
     // All components created and initialized successfully — assign to members.
+    std::lock_guard<std::mutex> lock(componentMutex_);
     dataHelper_ = std::move(dataHelper);
     eventCacher_ = std::move(eventCacher);
     eventFactory_ = std::move(eventFactory);
@@ -174,10 +182,22 @@ void ImeUsageReporter::OnTimeout()
     // directory wasn't ready at early boot). On success, load report state
     // and check for pending reports. On failure, just re-schedule and try
     // again on the next timer tick.
-    if (dataHelper_ == nullptr) {
+    std::shared_ptr<ImeUsageDataHelper> dataHelper;
+    {
+        std::lock_guard<std::mutex> lock(componentMutex_);
+        dataHelper = dataHelper_;
+    }
+    if (dataHelper == nullptr) {
         IMSA_HILOGI("OnTimeout: retrying CreateComponents");
         if (CreateComponents(workPath_) == 0) {
-            eventCacher_->RecoverActiveSession();
+            std::shared_ptr<ImeUsageEventCacher> cacher;
+            {
+                std::lock_guard<std::mutex> lock(componentMutex_);
+                cacher = eventCacher_;
+            }
+            if (cacher != nullptr) {
+                cacher->RecoverActiveSession();
+            }
             LoadReportStateAndCheckReport();
         }
         StartTimer();
@@ -244,7 +264,12 @@ void ImeUsageReporter::ReportDailyEvent()
 
 void ImeUsageReporter::InnerReportDailyEvent()
 {
-    if (dataHelper_ == nullptr) {
+    std::shared_ptr<ImeUsageDataHelper> dataHelper;
+    {
+        std::lock_guard<std::mutex> lock(componentMutex_);
+        dataHelper = dataHelper_;
+    }
+    if (dataHelper == nullptr) {
         IMSA_HILOGE("InnerReportDailyEvent: dataHelper is nullptr");
         return;
     }
@@ -292,7 +317,16 @@ bool ImeUsageReporter::CalcReportDayStart(uint64_t today0Time, uint64_t &reportD
         localLastReportTime = lastReportTime_;
     }
     if (localLastReportTime == REPORT_TIME_NEVER) {
-        int64_t earliestTime = dataHelper_->QueryEarliestEventTime();
+        std::shared_ptr<ImeUsageDataHelper> dataHelper;
+        {
+            std::lock_guard<std::mutex> lock(componentMutex_);
+            dataHelper = dataHelper_;
+        }
+        if (dataHelper == nullptr) {
+            IMSA_HILOGE("CalcReportDayStart: dataHelper is nullptr");
+            return false;
+        }
+        int64_t earliestTime = dataHelper->QueryEarliestEventTime();
         if (earliestTime <= 0) {
             IMSA_HILOGI("InnerReportDailyEvent: no data in DB, nothing to report");
             // Do NOT update lastReportTime_ here: it must remain REPORT_TIME_NEVER
@@ -339,7 +373,15 @@ bool ImeUsageReporter::ReportUnreportedDays(uint64_t reportDayStart, uint64_t ye
         IMSA_HILOGD("InnerReportDailyEvent: no unreported days to report");
         return false;
     }
-    auto activeDays = dataHelper_->QueryActiveDays(reportDayStart, yesterdayEnd);
+    std::shared_ptr<ImeUsageDataHelper> dataHelper;
+    {
+        std::lock_guard<std::mutex> lock(componentMutex_);
+        dataHelper = dataHelper_;
+    }
+    if (dataHelper == nullptr) {
+        return false;
+    }
+    auto activeDays = dataHelper->QueryActiveDays(reportDayStart, yesterdayEnd);
     IMSA_HILOGI("InnerReportDailyEvent: reporting %{public}zu unreported days "
                 "[reportDayStart=%{public}llu, yesterdayEnd=%{public}llu]",
         activeDays.size(), static_cast<unsigned long long>(reportDayStart),
@@ -367,7 +409,12 @@ void ImeUsageReporter::UpdateAndPersistReportTime(uint64_t reportEndTime)
 
 bool ImeUsageReporter::ReportSingleDay(uint64_t dayStartTime, uint64_t dayEndTime, const std::string &dateStr)
 {
-    if (eventFactory_ == nullptr) {
+    std::shared_ptr<ImeUsageEventFactory> factory;
+    {
+        std::lock_guard<std::mutex> lock(componentMutex_);
+        factory = eventFactory_;
+    }
+    if (factory == nullptr) {
         return false;
     }
 
@@ -375,7 +422,7 @@ bool ImeUsageReporter::ReportSingleDay(uint64_t dayStartTime, uint64_t dayEndTim
         static_cast<unsigned long long>(dayStartTime), static_cast<unsigned long long>(dayEndTime));
 
     std::vector<ImeUsageInfo> infos;
-    eventFactory_->Create(infos, dayStartTime, dayEndTime);
+    factory->Create(infos, dayStartTime, dayEndTime);
 
     IMSA_HILOGD("ReportSingleDay: date=%{public}s, aggregation produced %{public}zu IME entries", dateStr.c_str(),
         infos.size());
@@ -423,7 +470,12 @@ bool ImeUsageReporter::WriteImeUsageEvent(const ImeUsageInfo &info, const std::s
 
 void ImeUsageReporter::ReportAndCleanupOldData(uint64_t clearDataTime)
 {
-    if (eventFactory_ == nullptr || dataHelper_ == nullptr) {
+    std::shared_ptr<ImeUsageDataHelper> dataHelper;
+    {
+        std::lock_guard<std::mutex> lock(componentMutex_);
+        dataHelper = dataHelper_;
+    }
+    if (dataHelper == nullptr) {
         return;
     }
 
@@ -447,7 +499,7 @@ void ImeUsageReporter::ReportAndCleanupOldData(uint64_t clearDataTime)
         0 :
         (localLastReportTime + 1 > reportEnd ? reportEnd + 1 : localLastReportTime + 1);
 
-    auto activeDays = dataHelper_->QueryActiveDays(unreportedStart, reportEnd);
+    auto activeDays = dataHelper->QueryActiveDays(unreportedStart, reportEnd);
 
     IMSA_HILOGI("ReportAndCleanupOldData: clearDataTime=%{public}llu, reportEnd=%{public}llu, "
                 "unreportedStart=%{public}llu, lastReportTime=%{public}llu, activeDays=%{public}zu",
@@ -469,7 +521,7 @@ void ImeUsageReporter::ReportAndCleanupOldData(uint64_t clearDataTime)
     // DeleteEventsByTime deletes events with happenTime < clearDataTime, which
     // covers both the days just reported and the already-reported days.
     if (allReported) {
-        dataHelper_->DeleteEventsByTime(clearDataTime);
+        dataHelper->DeleteEventsByTime(clearDataTime);
         IMSA_HILOGI("ReportAndCleanupOldData: completed, cleaned data before %{public}llu",
             static_cast<unsigned long long>(clearDataTime));
     } else {
@@ -486,31 +538,51 @@ uint64_t ImeUsageReporter::GetNowMs() const
 void ImeUsageReporter::OnImeBind(const std::string &bundleName)
 {
     IMSA_HILOGI("OnImeBind: bundle=%{public}s", bundleName.c_str());
-    if (eventCacher_ != nullptr) {
-        eventCacher_->OnImeBind(bundleName);
+    std::shared_ptr<ImeUsageEventCacher> cacher;
+    {
+        std::lock_guard<std::mutex> lock(componentMutex_);
+        cacher = eventCacher_;
+    }
+    if (cacher != nullptr) {
+        cacher->OnImeBind(bundleName);
     }
 }
 
 void ImeUsageReporter::OnImeUnbind(const std::string &bundleName)
 {
     IMSA_HILOGI("OnImeUnbind: bundle=%{public}s", bundleName.c_str());
-    if (eventCacher_ != nullptr) {
-        eventCacher_->OnImeUnbind(bundleName);
+    std::shared_ptr<ImeUsageEventCacher> cacher;
+    {
+        std::lock_guard<std::mutex> lock(componentMutex_);
+        cacher = eventCacher_;
+    }
+    if (cacher != nullptr) {
+        cacher->OnImeUnbind(bundleName);
     }
 }
 
 void ImeUsageReporter::OnScreenStatusChanged(int32_t preScreenStatus, int32_t newScreenStatus)
 {
     IMSA_HILOGI("OnScreenStatusChanged: pre=%{public}d, new=%{public}d", preScreenStatus, newScreenStatus);
-    if (eventCacher_ != nullptr) {
-        eventCacher_->OnScreenStatusChanged(preScreenStatus, newScreenStatus);
+    std::shared_ptr<ImeUsageEventCacher> cacher;
+    {
+        std::lock_guard<std::mutex> lock(componentMutex_);
+        cacher = eventCacher_;
+    }
+    if (cacher != nullptr) {
+        cacher->OnScreenStatusChanged(preScreenStatus, newScreenStatus);
     }
 }
 
 void ImeUsageReporter::OnBootCompleted()
 {
-    if (eventCacher_ != nullptr) {
-        eventCacher_->RecoverActiveSession();
+    std::shared_ptr<ImeUsageEventCacher> cacher;
+    {
+        std::lock_guard<std::mutex> lock(componentMutex_);
+        cacher = eventCacher_;
+    }
+    if (cacher != nullptr) {
+        cacher->RecoverActiveSession();
     }
     // Load report state and check for pending reports — same logic as Init.
     LoadReportStateAndCheckReport();
@@ -527,7 +599,12 @@ void ImeUsageReporter::OnBootCompleted()
 
 void ImeUsageReporter::PersistLastReportTime()
 {
-    if (dataHelper_ == nullptr) {
+    std::shared_ptr<ImeUsageDataHelper> dataHelper;
+    {
+        std::lock_guard<std::mutex> lock(componentMutex_);
+        dataHelper = dataHelper_;
+    }
+    if (dataHelper == nullptr) {
         IMSA_HILOGE("PersistLastReportTime: dataHelper is nullptr");
         return;
     }
@@ -536,7 +613,7 @@ void ImeUsageReporter::PersistLastReportTime()
         std::lock_guard<std::mutex> lock(reportMutex_);
         localLastReportTime = lastReportTime_;
     }
-    int ret = dataHelper_->SaveReportState(STATE_KEY_LAST_REPORT_TIME, localLastReportTime);
+    int ret = dataHelper->SaveReportState(STATE_KEY_LAST_REPORT_TIME, localLastReportTime);
     if (ret != IME_USAGE_SUCCESS) {
         IMSA_HILOGE("PersistLastReportTime failed, ret=%{public}d", ret);
     }
@@ -544,12 +621,17 @@ void ImeUsageReporter::PersistLastReportTime()
 
 uint64_t ImeUsageReporter::LoadLastReportTime()
 {
-    if (dataHelper_ == nullptr) {
+    std::shared_ptr<ImeUsageDataHelper> dataHelper;
+    {
+        std::lock_guard<std::mutex> lock(componentMutex_);
+        dataHelper = dataHelper_;
+    }
+    if (dataHelper == nullptr) {
         IMSA_HILOGE("LoadLastReportTime: dataHelper is nullptr");
         return REPORT_TIME_NEVER;
     }
     uint64_t value = 0;
-    int ret = dataHelper_->LoadReportState(STATE_KEY_LAST_REPORT_TIME, value);
+    int ret = dataHelper->LoadReportState(STATE_KEY_LAST_REPORT_TIME, value);
     if (ret != IME_USAGE_SUCCESS) {
         IMSA_HILOGI("LoadLastReportTime: not found or failed, defaulting to REPORT_TIME_NEVER");
         return REPORT_TIME_NEVER;

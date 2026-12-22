@@ -441,7 +441,10 @@ void InputMethodAbility::OnSetSubtype(SubProperty subProperty)
 
 void InputMethodAbility::OnSetInputType(InputType inputType, uint64_t displayId)
 {
-    inputType_ = inputType;
+    {
+        std::lock_guard<std::mutex> lock(inputTypeLock_);
+        inputType_ = inputType;
+    }
     if (displayId == ImfCommonConst::DEFAULT_DISPLAY_ID) {
         NotifyPanelStatus(false);
     }
@@ -451,6 +454,7 @@ void InputMethodAbility::OnSetInputType(InputType inputType, uint64_t displayId)
 
 InputType InputMethodAbility::GetInputType()
 {
+    std::lock_guard<std::mutex> lock(inputTypeLock_);
     return inputType_;
 }
 
@@ -813,8 +817,11 @@ int32_t InputMethodAbility::InvokeStartInputCallback(const TextTotalConfig &text
         IMSA_HILOGE("imeListener is nullptr!");
         return ErrorCode::ERROR_IME;
     }
-    positionY_ = textConfig.positionY;
-    height_ = textConfig.height;
+    {
+        std::lock_guard<std::mutex> lock(textFieldAvoidLock_);
+        positionY_ = textConfig.positionY;
+        height_ = textConfig.height;
+    }
     NotifyInfoToWmsInStartInput(textConfig);
     IMSA_HILOGI("attributeInfo:%{public}s, isNotifyInputStartInfo:%{public}d/%{public}d.",
         textConfig.inputAttribute.InfoLog().c_str(), isNotifyInputStart, isInputStartNotified_);
@@ -1465,7 +1472,14 @@ int32_t InputMethodAbility::ShowPanel(
         return ErrorCode::ERROR_IMA_CHANNEL_NULLPTR;
     }
     if (flag == FLG_FIXED && inputMethodPanel->GetPanelType() == SOFT_KEYBOARD) {
-        auto ret = inputMethodPanel->SetTextFieldAvoidInfo(positionY_, height_);
+        double positionY = 0;
+        double height = 0;
+        {
+            std::lock_guard<std::mutex> lock(textFieldAvoidLock_);
+            positionY = positionY_;
+            height = height_;
+        }
+        auto ret = inputMethodPanel->SetTextFieldAvoidInfo(positionY, height);
         if (ret != ErrorCode::NO_ERROR) {
             IMSA_HILOGE("failed to set keyBoard, ret: %{public}d!", ret);
         }
@@ -1518,7 +1532,12 @@ int32_t InputMethodAbility::NotifyPanelStatus(bool isUseParameterFlag, PanelFlag
     }
     auto keyboardSize = panel->GetKeyboardSize();
     PanelFlag curPanelFlag = isUseParameterFlag ? panelFlag : panel->GetPanelFlag();
-    SysPanelStatus sysPanelStatus = { inputType_, curPanelFlag, keyboardSize.width, keyboardSize.height };
+    InputType inputType;
+    {
+        std::lock_guard<std::mutex> lock(inputTypeLock_);
+        inputType = inputType_;
+    }
+    SysPanelStatus sysPanelStatus = { inputType, curPanelFlag, keyboardSize.width, keyboardSize.height };
     sysPanelStatus.isPanelRaised = panel->IsKeyboardBottomElevated(curPanelFlag);
     sysPanelStatus.needFuncButton = panel->IsFunctionButtonVisible(sysPanelStatus.isPanelRaised);
     auto systemChannel = GetSystemCmdChannelProxy();
@@ -1581,7 +1600,12 @@ int32_t InputMethodAbility::HideKeyboard(Trigger trigger, uint32_t sessionId, in
         }
         auto flag = panel->GetPanelFlag();
         imeListener->OnKeyboardStatus(false);
-        if (flag == FLG_CANDIDATE_COLUMN && inputType_ != InputType::VOICEKB_INPUT) {
+        InputType inputType;
+        {
+            std::lock_guard<std::mutex> lock(inputTypeLock_);
+            inputType = inputType_;
+        }
+        if (flag == FLG_CANDIDATE_COLUMN && inputType != InputType::VOICEKB_INPUT) {
             IMSA_HILOGI("panel flag is candidate, no need to hide.");
             return ErrorCode::NO_ERROR;
         }

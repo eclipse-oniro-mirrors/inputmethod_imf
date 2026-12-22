@@ -776,7 +776,7 @@ ErrCode InputMethodSystemAbility::ReleaseInput(
 #ifdef IMF_INJECT_TEXT_ENABLE
     BackgroundEditHandler::GetInstance().HandleReleaseInput(userId, IPCSkeleton::GetCallingPid());
 #endif
-    return session->OnReleaseInput(client, sessionId, clientSessionId);
+    return session->OnReleaseInput(client, IPCSkeleton::GetCallingPid(), sessionId, clientSessionId);
 }
 
 void InputMethodSystemAbility::IncreaseAttachCount()

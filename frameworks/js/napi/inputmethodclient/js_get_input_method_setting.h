@@ -201,8 +201,7 @@ private:
     static std::shared_ptr<JsGetInputMethodSetting> inputMethod_;
 
     PanelFlag softKbShowingFlag_{ FLG_CANDIDATE_COLUMN };
-    PanelFlag GetSoftKbShowingFlag();
-    void SetSoftKbShowingFlag(PanelFlag flag);
+    std::mutex showingFlagMutex_;
     void GetIsUpdateFlag(const std::string &type, bool &isUpdateFlag);
 };
 } // namespace MiscServices

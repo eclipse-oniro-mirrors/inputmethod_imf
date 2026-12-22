@@ -236,7 +236,7 @@ HWTEST_F(PerUserSessionTest, TestOnPrepareInput_DuplicateClient_001, TestSize.Le
  */
 HWTEST_F(PerUserSessionTest, TestOnReleaseInput_NullClient_001, TestSize.Level0)
 {
-    auto ret = session_->OnReleaseInput(nullptr, 0, -1);
+    auto ret = session_->OnReleaseInput(nullptr, TEST_PID, 0, -1);
     EXPECT_EQ(ret, ErrorCode::ERROR_CLIENT_NULL_POINTER);
 }
 
@@ -249,7 +249,7 @@ HWTEST_F(PerUserSessionTest, TestOnReleaseInput_ClientNotFound_001, TestSize.Lev
 {
     sptr<IInputClient> clientStub = new (std::nothrow) InputClientServiceImpl();
     ASSERT_NE(clientStub, nullptr);
-    auto ret = session_->OnReleaseInput(clientStub, 0, -1);
+    auto ret = session_->OnReleaseInput(clientStub, TEST_PID, 0, -1);
     EXPECT_EQ(ret, ErrorCode::NO_ERROR);
 }
 
@@ -263,8 +263,25 @@ HWTEST_F(PerUserSessionTest, TestOnReleaseInput_ValidClient_001, TestSize.Level0
     auto info = MakeClientInfo(TEST_PID);
     auto ret = session_->OnPrepareInput(info);
     EXPECT_EQ(ret, ErrorCode::NO_ERROR);
-    ret = session_->OnReleaseInput(info.client, 0, -1);
+    ret = session_->OnReleaseInput(info.client, info.pid, 0, -1);
     EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+}
+
+/**
+ * @tc.name: TestOnReleaseInput_PidMismatch_001
+ * @tc.desc: Test OnReleaseInput when client found but pid does not match
+ * @tc.type: FUNC
+ */
+HWTEST_F(PerUserSessionTest, TestOnReleaseInput_PidMismatch_001, TestSize.Level0)
+{
+    auto info = MakeClientInfo(TEST_PID);
+    auto ret = session_->OnPrepareInput(info);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    ret = session_->OnReleaseInput(info.client, TEST_PID + 999, 0, -1);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    auto group = session_->GetClientGroup(info.client->AsObject());
+    EXPECT_NE(group, nullptr);
+    session_->OnReleaseInput(info.client, info.pid, 0, -1);
 }
 
 /**
@@ -1857,6 +1874,73 @@ HWTEST_F(PerUserSessionTest, TestAddClientInfo_ExistingGroup_001, TestSize.Level
     auto info2 = MakeClientInfo(200, TEST_DISPLAY_GROUP_ID);
     ret = session_->OnPrepareInput(info2);
     EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+}
+
+/**
+ * @tc.name: TestCleanupEmptyGroups_RemovesEmptyGroupWithNonExistentDisplay_001
+ * @tc.desc: CleanupEmptyGroups removes empty group when display group does not exist
+ * @tc.type: FUNC
+ */
+HWTEST_F(PerUserSessionTest, TestCleanupEmptyGroups_RemovesEmptyGroupWithNonExistentDisplay_001, TestSize.Level0)
+{
+    session_->clientGroupMap_.clear();
+    auto group = std::make_shared<ClientGroup>(TEST_DISPLAY_GROUP_ID + 100, nullptr);
+    session_->clientGroupMap_.insert({ TEST_DISPLAY_GROUP_ID + 100, group });
+    EXPECT_EQ(session_->clientGroupMap_.size(), 1);
+    session_->CleanupEmptyGroups();
+    EXPECT_EQ(session_->clientGroupMap_.size(), 0);
+}
+
+/**
+ * @tc.name: TestCleanupEmptyGroups_PreservesEmptyGroupWithExistingDisplay_001
+ * @tc.desc: CleanupEmptyGroups preserves empty group when display group exists (default display)
+ * @tc.type: FUNC
+ */
+HWTEST_F(PerUserSessionTest, TestCleanupEmptyGroups_PreservesEmptyGroupWithExistingDisplay_001, TestSize.Level0)
+{
+    session_->clientGroupMap_.clear();
+    auto group = std::make_shared<ClientGroup>(TEST_DISPLAY_GROUP_ID, nullptr);
+    session_->clientGroupMap_.insert({ TEST_DISPLAY_GROUP_ID, group });
+    EXPECT_EQ(session_->clientGroupMap_.size(), 1);
+    session_->CleanupEmptyGroups();
+    EXPECT_EQ(session_->clientGroupMap_.size(), 1);
+}
+
+/**
+ * @tc.name: TestCleanupEmptyGroups_PreservesNonEmptyGroup_001
+ * @tc.desc: CleanupEmptyGroups preserves group that has clients
+ * @tc.type: FUNC
+ */
+HWTEST_F(PerUserSessionTest, TestCleanupEmptyGroups_PreservesNonEmptyGroup_001, TestSize.Level0)
+{
+    session_->clientGroupMap_.clear();
+    auto info = MakeClientInfo(TEST_PID, TEST_DISPLAY_GROUP_ID + 100);
+    auto ret = session_->OnPrepareInput(info);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_EQ(session_->clientGroupMap_.size(), 1);
+    session_->CleanupEmptyGroups();
+    EXPECT_EQ(session_->clientGroupMap_.size(), 1);
+    session_->OnReleaseInput(info.client, info.pid, 0, -1);
+}
+
+/**
+ * @tc.name: TestCleanupEmptyGroups_TriggeredByThreshold_001
+ * @tc.desc: AddClientInfo triggers CleanupEmptyGroups when map size exceeds threshold
+ * @tc.type: FUNC
+ */
+HWTEST_F(PerUserSessionTest, TestCleanupEmptyGroups_TriggeredByThreshold_001, TestSize.Level0)
+{
+    session_->clientGroupMap_.clear();
+    for (size_t i = 0; i < MAX_CLIENT_GROUP_COUNT; i++) {
+        auto group = std::make_shared<ClientGroup>(TEST_DISPLAY_GROUP_ID + i + 1, nullptr);
+        session_->clientGroupMap_.insert({ TEST_DISPLAY_GROUP_ID + i + 1, group });
+    }
+    EXPECT_EQ(session_->clientGroupMap_.size(), MAX_CLIENT_GROUP_COUNT);
+    auto info = MakeClientInfo(TEST_PID, TEST_DISPLAY_GROUP_ID + MAX_CLIENT_GROUP_COUNT + 1);
+    auto ret = session_->OnPrepareInput(info);
+    EXPECT_EQ(ret, ErrorCode::NO_ERROR);
+    EXPECT_EQ(session_->clientGroupMap_.size(), 1);
+    session_->OnReleaseInput(info.client, info.pid, 0, -1);
 }
 
 /**

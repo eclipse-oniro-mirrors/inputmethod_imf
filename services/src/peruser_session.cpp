@@ -127,22 +127,37 @@ void PerUserSession::SetImeUsageCallbacks(ImeUsageCallback onBind, ImeUsageCallb
 int PerUserSession::AddClientInfo(sptr<IRemoteObject> inputClient, const InputClientInfo &clientInfo)
 {
     IMSA_HILOGD("PerUserSession start.");
-    uint64_t clientGroupId = clientInfo.clientGroupId;
-    auto clientGroup = GetClientGroupByGroupId(clientGroupId);
-    if (clientGroup != nullptr) {
-        return clientGroup->AddClientInfo(inputClient, clientInfo);
+    std::shared_ptr<ClientGroup> clientGroup;
+    {
+        std::lock_guard<std::mutex> lock(clientGroupLock_);
+        auto iter = clientGroupMap_.find(clientInfo.clientGroupId);
+        if (iter != clientGroupMap_.end()) {
+            clientGroup = iter->second;
+        } else {
+            if (clientGroupMap_.size() >= MAX_CLIENT_GROUP_COUNT) {
+                CleanupEmptyGroups();
+            }
+            clientGroup = std::make_shared<ClientGroup>(
+                clientInfo.clientGroupId, [this](const sptr<IInputClient> &remote) { this->OnClientDied(remote); });
+            IMSA_HILOGI("add client group: %{public}" PRIu64 " end.", clientInfo.clientGroupId);
+            clientGroupMap_.insert(std::make_pair(clientInfo.clientGroupId, clientGroup));
+        }
     }
-    clientGroup = std::make_shared<ClientGroup>(
-        clientGroupId, [this](const sptr<IInputClient> &remote) { this->OnClientDied(remote); });
-    auto ret = clientGroup->AddClientInfo(inputClient, clientInfo);
-    if (ret != ErrorCode::NO_ERROR) {
-        IMSA_HILOGE("failed to AddClientInfo: %{public}d", ret);
-        return ret;
+    return clientGroup->AddClientInfo(inputClient, clientInfo);
+}
+
+// has no lock, only can be used in AddClientInfo
+void PerUserSession::CleanupEmptyGroups()
+{
+    for (auto it = clientGroupMap_.begin(); it != clientGroupMap_.end();) {
+        if (it->second == nullptr ||
+            (it->second->IsEmpty() && !WindowAdapter::GetInstance().IsDisplayGroupIdExist(it->first, userId_))) {
+            IMSA_HILOGI("remove empty client group: %{public}" PRIu64 ".", it->first);
+            it = clientGroupMap_.erase(it);
+        } else {
+            ++it;
+        }
     }
-    std::lock_guard<std::mutex> lock(clientGroupLock_);
-    clientGroupMap_.insert(std::make_pair(clientGroupId, clientGroup));
-    IMSA_HILOGI("add client group: %{public}" PRIu64 " end.", clientGroupId);
-    return ErrorCode::NO_ERROR;
 }
 
 int32_t PerUserSession::HideKeyboard(
@@ -655,7 +670,7 @@ int32_t PerUserSession::OnPrepareInput(const InputClientInfo &clientInfo)
  * @return ErrorCode
  */
 int32_t PerUserSession::OnReleaseInput(
-    const sptr<IInputClient> &client, uint32_t sessionId, int32_t clientSessionId)
+    const sptr<IInputClient> &client, pid_t clientPid, uint32_t sessionId, int32_t clientSessionId)
 {
     IMSA_HILOGD("PerUserSession, sessionId: %{public}u clientSessionId: %{public}d", sessionId, clientSessionId);
     if (client == nullptr) {
@@ -665,6 +680,12 @@ int32_t PerUserSession::OnReleaseInput(
     auto clientGroup = GetClientGroup(client->AsObject());
     if (clientGroup == nullptr) {
         IMSA_HILOGD("client not found");
+        return ErrorCode::NO_ERROR;
+    }
+    auto clientInfo = clientGroup->GetClientInfo(client->AsObject());
+    if (clientInfo == nullptr || clientInfo->pid != clientPid) {
+        IMSA_HILOGE("client not match, clientPid: %{public}d, storedPid: %{public}d", clientPid,
+            clientInfo == nullptr ? -1 : clientInfo->pid);
         return ErrorCode::NO_ERROR;
     }
     auto [isReady, displayId, isRealIme] = clientGroup->IsNotifyInputStop(client);

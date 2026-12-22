@@ -391,6 +391,12 @@ napi_value JsInputMethodEngineSetting::RegisterInAppProxyIme(napi_env env, napi_
         if (argc == 0) {
             return napi_ok;
         }
+        auto paramType = JsUtil::GetType(env, argv[0]);
+        PARAM_CHECK_RETURN(env, paramType == napi_object || paramType == napi_undefined,
+            "options must be an object or undefined!", TYPE_NONE, napi_generic_failure);
+        if (paramType == napi_undefined) {
+            return napi_ok;
+        }
         return JsUtils::GetValue(env, argv[0], ctxt->options);
     };
     auto exec = [ctxt](AsyncCall::Context *ctx) {

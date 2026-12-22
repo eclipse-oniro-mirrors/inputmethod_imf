@@ -18,6 +18,7 @@
 
 #include "global.h"
 #include "settings_data_utils.h"
+#include <atomic>
 #ifdef COMPATIBILITY_CONFIG_CENTER_ENABLE
 #include "comp_config_dl_loader.h"
 #endif
@@ -85,7 +86,7 @@ private:
     DevConfigState QueryDevCompConfig(const std::string &bundleName);
 #endif // COMPATIBILITY_CONFIG_CENTER_ENABLE
 
-    bool isFeatureEnabled_{ false };
+    std::atomic<bool> isFeatureEnabled_{ false };
     std::mutex appDeviceTypeLock_;
     std::unordered_set<std::string> disableNumKeyAppDeviceTypes_;
 

@@ -27,7 +27,7 @@ using namespace taihe;
 std::mutex InputMethodAbilityImpl::engineMutex_;
 std::shared_ptr<InputMethodAbilityImpl> InputMethodAbilityImpl::inputMethodEngine_ {nullptr};
 ani_env* InputMethodAbilityImpl::env_ {nullptr};
-ani_vm* InputMethodAbilityImpl::vm_ {nullptr};
+std::atomic<ani_vm*> InputMethodAbilityImpl::vm_ {nullptr};
 
 ani_vm* InputMethodAbilityImpl::GetAniVm(ani_env* env)
 {
@@ -241,11 +241,12 @@ void InputMethodAbilityImpl::OnKeyboardStatus(bool isShow)
 void InputMethodAbilityImpl::OnInputStart()
 {
     IMSA_HILOGI("OnInputStart start.");
-    if (vm_ == nullptr) {
+    auto vm = vm_.load();
+    if (vm == nullptr) {
         IMSA_HILOGE("vm_ is nullptr");
         return;
     }
-    ani_env *env = AttachAniEnv(vm_);
+    ani_env *env = AttachAniEnv(vm);
     if (env == nullptr) {
         IMSA_HILOGE("get env is nullptr");
         return;
@@ -259,7 +260,7 @@ void InputMethodAbilityImpl::OnInputStart()
     }
     // Drop listeners removed by a callback while this thread is still attached.
     cbVec.clear();
-    if (vm_->DetachCurrentThread() != ANI_OK) {
+    if (vm->DetachCurrentThread() != ANI_OK) {
         IMSA_HILOGE("DetachCurrentThread failed");
         return;
     }
