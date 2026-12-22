@@ -315,7 +315,7 @@ HWTEST_F(RichTextTest, testGetLeftRichNotEditable01, TestSize.Level1)
     GetIMCDetached();
     RichTextData richText;
     int32_t ret = imc_->GetLeftRich(10, richText);
-    EXPECT_EQ(ret, ErrorCode::ERROR_CLIENT_NOT_FOCUSED);
+    EXPECT_EQ(ret, ErrorCode::ERROR_CLIENT_NOT_EDITABLE);
     EXPECT_TRUE(richText.IsEmpty());
 }
 
@@ -329,7 +329,7 @@ HWTEST_F(RichTextTest, testGetRightRichNotEditable01, TestSize.Level1)
     GetIMCDetached();
     RichTextData richText;
     int32_t ret = imc_->GetRightRich(10, richText);
-    EXPECT_EQ(ret, ErrorCode::ERROR_CLIENT_NOT_FOCUSED);
+    EXPECT_EQ(ret, ErrorCode::ERROR_CLIENT_NOT_EDITABLE);
     EXPECT_TRUE(richText.IsEmpty());
 }
 
@@ -801,10 +801,10 @@ HWTEST_F(RichTextTest, testDataChannelServiceImplGetRichBefore01, TestSize.Level
     ErrCode ret = serviceImpl->GetRichBeforeCursor(10, msgId, nullptr);
     EXPECT_EQ(ret, ErrorCode::NO_ERROR);
 
-    // Detached state: GetLeftRich returns ERROR_CLIENT_NOT_FOCUSED.
+    // Detached state: GetLeftRich returns ERROR_CLIENT_NOT_EDITABLE.
     GetIMCDetached();
     ret = serviceImpl->GetRichBeforeCursor(10, msgId, nullptr);
-    EXPECT_EQ(ret, ErrorCode::ERROR_CLIENT_NOT_FOCUSED);
+    EXPECT_EQ(ret, ErrorCode::ERROR_CLIENT_NOT_EDITABLE);
 }
 
 /**
@@ -826,10 +826,10 @@ HWTEST_F(RichTextTest, testDataChannelServiceImplGetRichAfter01, TestSize.Level1
     ErrCode ret = serviceImpl->GetRichAfterCursor(10, msgId, nullptr);
     EXPECT_EQ(ret, ErrorCode::NO_ERROR);
 
-    // Detached state: GetRightRich returns ERROR_CLIENT_NOT_FOCUSED.
+    // Detached state: GetRightRich returns ERROR_CLIENT_NOT_EDITABLE.
     GetIMCDetached();
     ret = serviceImpl->GetRichAfterCursor(10, msgId, nullptr);
-    EXPECT_EQ(ret, ErrorCode::ERROR_CLIENT_NOT_FOCUSED);
+    EXPECT_EQ(ret, ErrorCode::ERROR_CLIENT_NOT_EDITABLE);
 }
 
 /**
