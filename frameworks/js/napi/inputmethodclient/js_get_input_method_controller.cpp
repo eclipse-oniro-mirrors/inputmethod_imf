@@ -554,7 +554,7 @@ napi_value JsGetInputMethodController::OnSetPreviewTextWithStyle(napi_env env, n
     engine->RegisterListener(argv[0], type, callback);
 
     napi_value result = nullptr;
-    napi_get_null(env, &result);
+    napi_get_undefined(env, &result);
     return result;
 }
 
@@ -585,7 +585,7 @@ napi_value JsGetInputMethodController::OffSetPreviewTextWithStyle(napi_env env, 
     engine->UnRegisterListener(argv[0], type);
 
     napi_value result = nullptr;
-    napi_get_null(env, &result);
+    napi_get_undefined(env, &result);
     return result;
 }
 

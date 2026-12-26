@@ -96,7 +96,7 @@ napi_value JsProxyListenerBase::SubscribeByType(napi_env env, napi_callback_info
         env, argv[0], std::this_thread::get_id(), AppExecFwk::EventHandler::Current());
     engine->RegisterListener(argv[0], type, callback);
     napi_value result = nullptr;
-    napi_get_null(env, &result);
+    napi_get_undefined(env, &result);
     return result;
 }
 
@@ -123,7 +123,7 @@ napi_value JsProxyListenerBase::UnsubscribeByType(napi_env env, napi_callback_in
     }
     engine->UnRegisterListener(argv[0], type);
     napi_value result = nullptr;
-    napi_get_null(env, &result);
+    napi_get_undefined(env, &result);
     return result;
 }
 } // namespace MiscServices
