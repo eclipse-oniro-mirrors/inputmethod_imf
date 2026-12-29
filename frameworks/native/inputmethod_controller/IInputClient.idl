@@ -28,9 +28,9 @@ interface OHOS.MiscServices.IInputClient {
     [oneway] void OnInputStop([in] boolean isStopInactiveClient, [in] IRemoteObject object, [in] boolean isSendKeyboardStatus, [in] boolean isStopByMultiPreemptInProc);
     [oneway] void OnInputStopAsync([in] boolean isStopInactiveClient, [in] boolean isSendKeyboardStatus, [in] boolean isStopByMultiPreemptInProc);
     [oneway] void OnSwitchInput([in] Property property, [in] SubProperty subProperty, [in] int userId);
-    void OnPanelStatusChange([in] unsigned int status, [in] ImeWindowInfo info);
-    void NotifyInputStart([in] InputStartInfo inputStartInfo);
-    void NotifyInputStop([in] InputStopInfo inputStopInfo);
+    [oneway] void OnPanelStatusChange([in] unsigned int status, [in] ImeWindowInfo info);
+    [oneway] void NotifyInputStart([in] InputStartInfo inputStartInfo);
+    [oneway] void NotifyInputStop([in] InputStopInfo inputStopInfo);
     [oneway] void NotifySoftKeyBoardInfoChanged([in] int userId, [in] BoundImeInfo oldImeInfo, [in] BoundImeInfo newImeInfo);
     [oneway] void DeactivateClient();
     void OnImeMirrorStop([in] IRemoteObject object);
